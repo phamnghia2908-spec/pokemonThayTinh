@@ -2,582 +2,135 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Pokémon Town — Sảnh Chính</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
-<style>
-    :root {
-        --yellow: #ffcb05;
-        --text: #e6edf3;
-        --muted: #b9c2cc;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    html, body {
-        width: 100%; height: 100%;
-        font-family: 'Nunito', sans-serif;
-        overflow: hidden;
-        background: #05070d;
-        color: var(--text);
-    }
-
-    .header-bar {
-        position: fixed; top: 0; left: 0; right: 0; height: 56px;
-        background: rgba(10, 15, 30, 0.92);
-        backdrop-filter: blur(12px);
-        border-bottom: 2px solid var(--yellow);
-        display: flex; align-items: center; padding: 0 12px; gap: 8px;
-        z-index: 1000;
-    }
-    .trainer-avatar {
-        width: 38px; height: 38px; border-radius: 50%;
-        border: 2px solid var(--yellow); background: #1c2a4e;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 18px; flex-shrink: 0;
-    }
-    .trainer-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-    .trainer-name-text {
-        font-size: 13px; font-weight: 900; color: var(--yellow);
-        text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .trainer-class-text { font-size: 10px; color: #aac4ff; font-weight: 700; }
-    .stats-pills { display: flex; gap: 6px; flex-shrink: 0; }
-    .pill {
-        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
-        border-radius: 20px; padding: 4px 10px; font-size: 11px; font-weight: 800; color: white;
-        display: flex; align-items: center; gap: 4px;
-    }
-    .pill.exp { border-color: #ffd700; color: #ffd700; }
-    .pill.dv  { border-color: #7ec8ff; color: #7ec8ff; }
-
-    .hall-scene {
-        position: fixed; top: 56px; left: 0; right: 0; bottom: 0;
-        display: flex; align-items: center; justify-content: center;
-        background: #05070d;
-        overflow: hidden;
-    }
-
-    .hall-stage {
-        position: relative;
-        
-        background-size: 100% 100%;
-        background-repeat: no-repeat;
-    }
-
-    .hs-el {
-        position: absolute;
-        transform: translate(-50%, -100%);
-        cursor: pointer;
-    }
-    .hs-el img {
-        display: block;
-        width: 100%;
-        height: auto;
-        filter: drop-shadow(0 6px 8px rgba(0,0,0,0.55));
-        transition: transform 0.15s;
-    }
-    .hs-el.flip img { transform: scaleX(-1); }
-    .hs-el:active img { transform: scale(0.93); }
-    .hs-el.flip:active img { transform: scaleX(-1) scale(0.93); }
-
-    .hs-trainer img {
-        transform-origin: bottom center;
-        animation: breathe 2.6s ease-in-out infinite;
-    }
-    .hs-el.flip .hs-trainer-img { animation: breatheFlip 2.6s ease-in-out infinite; }
-    @keyframes breathe {
-        0%, 100% { transform: scaleY(1) translateY(0); }
-        50%      { transform: scaleY(1.02) translateY(-2px); }
-    }
-    @keyframes breatheFlip {
-        0%, 100% { transform: scaleX(-1) scaleY(1) translateY(0); }
-        50%      { transform: scaleX(-1) scaleY(1.02) translateY(-2px); }
-    }
-
-    .hs-nameplate {
-        position: absolute;
-        bottom: -18px; left: 50%; transform: translateX(-50%);
-        background: rgba(0,0,0,0.6); color: var(--text);
-        font-size: 10px; font-weight: 800; padding: 2px 9px; border-radius: 10px;
-        text-transform: uppercase; white-space: nowrap;
-        border: 1px solid rgba(255,255,255,0.15);
-    }
-    .hs-nameplate b { color: var(--yellow); }
-
-    .hs-glow {
-        position: absolute;
-        bottom: -6px; left: 50%; transform: translateX(-50%);
-        width: 90%; height: 20%;
-        background: radial-gradient(ellipse, rgba(255,203,5,0.35) 0%, transparent 75%);
-        border-radius: 50%;
-        pointer-events: none;
-    }
-
-    .hs-map img { animation: orbFloat 3.2s ease-in-out infinite; }
-    .hs-garden img { animation: orbFloat 3.6s ease-in-out infinite; }
-    @keyframes orbFloat {
-        0%, 100% { transform: translateY(0) rotate(-4deg); }
-        50%      { transform: translateY(-10px) rotate(4deg); }
-    }
-
-    .dlg-overlay {
-        position: fixed; inset: 0; background: rgba(0,0,0,0);
-        z-index: 2000; display: flex; align-items: flex-end; justify-content: center;
-        pointer-events: none; transition: background 0.2s;
-    }
-    .dlg-overlay.open { background: rgba(0,0,0,0.45); pointer-events: auto; }
-    .dlg-box {
-        width: 100%; max-width: 480px;
-        background: linear-gradient(180deg, #161b22 0%, #0d1117 100%);
-        border-top: 3px solid var(--yellow);
-        border-radius: 20px 20px 0 0;
-        box-shadow: 0 -10px 40px rgba(0,0,0,0.6);
-        padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
-        transform: translateY(100%);
-        transition: transform 0.28s cubic-bezier(0.175,0.885,0.32,1.275);
-    }
-    .dlg-overlay.open .dlg-box { transform: translateY(0); }
-    .dlg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-    .dlg-portrait {
-        width: 52px; height: 52px; border-radius: 50%;
-        border: 2px solid var(--yellow); background: #1c2a4e;
-        object-fit: cover; object-position: top center; flex-shrink: 0;
-    }
-    .dlg-name { font-weight: 900; color: var(--yellow); font-size: 15px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .dlg-close {
-        margin-left: auto; width: 30px; height: 30px; border-radius: 50%;
-        border: 1px solid #30363d; background: rgba(255,255,255,0.06); color: var(--muted);
-        font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center;
-        cursor: pointer; flex-shrink: 0;
-    }
-    .dlg-question-en { font-size: 14px; font-weight: 800; color: var(--text); line-height: 1.5; margin-bottom: 4px; }
-    .dlg-question-vn { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; font-style: italic; }
-    .dlg-choices { display: flex; flex-direction: column; gap: 10px; }
-    .dlg-choice-btn {
-        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-        background: rgba(255,203,5,0.07); border: 1.5px solid rgba(255,203,5,0.3);
-        border-radius: 12px; padding: 11px 14px; text-align: left; cursor: pointer;
-        transition: background 0.15s, transform 0.1s, border-color 0.15s; text-decoration: none;
-    }
-    .dlg-choice-btn:active { transform: scale(0.98); }
-    .dlg-choice-btn:hover { background: rgba(255,203,5,0.14); border-color: var(--yellow); }
-    .dlg-choice-en { font-size: 13px; font-weight: 800; color: var(--text); }
-    .dlg-choice-vn { font-size: 11px; color: var(--muted); }
-    .dlg-choice-btn.confirm { border-color: rgba(46,204,113,0.4); background: rgba(46,204,113,0.08); }
-    .dlg-choice-btn.confirm:hover { background: rgba(46,204,113,0.16); border-color: #2ecc71; }
-    .dlg-choice-btn.danger { border-color: rgba(231,76,60,0.4); background: rgba(231,76,60,0.08); }
-    .dlg-choice-btn.danger:hover { background: rgba(231,76,60,0.15); border-color: #e74c3c; }
-
-    #toast {
-        position: fixed; top: 66px; left: 50%; transform: translateX(-50%);
-        background: rgba(0,0,0,0.85); color: white; padding: 8px 20px; border-radius: 20px;
-        font-size: 13px; font-weight: 800; z-index: 9999; display: none;
-        border: 1px solid rgba(255,255,255,0.2);
-    }
-</style>
+<!-- Toàn bộ giao diện nằm ở file CSS này. Muốn đổi màu/vị trí/kích thước chỉ cần sửa nó. -->
+<link rel="stylesheet" href="pkm_town.css">
 </head>
 <body>
 
-    <div class="header-bar">
-        <div class="trainer-avatar">🧢</div>
-        <div class="trainer-info">
-            <div class="trainer-name-text" id="display-name">TRAINER</div>
-            <div class="trainer-class-text" id="display-class">Lớp 0</div>
-        </div>
-        <div class="stats-pills">
-            <div class="pill exp">⭐ <span id="display-exp">0</span></div>
-            <div class="pill dv">🏅 <span id="display-dv">0</span></div>
-        </div>
+<header class="hud">
+    <div class="who">
+        <button class="ava" id="ava" title="Bấm để đổi Pokémon đại diện"><img id="ava-img" alt=""></button>
+        <div><b id="display-name">TRAINER</b><small id="display-class">Lớp 0</small></div>
     </div>
-
-    <div class="hall-scene" id="hall-scene">
-        <div class="hall-stage" id="hall-stage"></div>
+    <div class="chips">
+        <span class="exp">⭐ <i id="display-exp">0</i></span>
+        <span class="dv">🏅 <i id="display-dv">0</i></span>
     </div>
+</header>
 
-    <div class="dlg-overlay" id="dlg-overlay">
-        <div class="dlg-box" id="dlg-box">
-            <div class="dlg-head">
-                <img class="dlg-portrait" id="dlg-portrait" src="" alt="">
-                <div class="dlg-name" id="dlg-name">—</div>
-                <div class="dlg-close" id="dlg-close">✕</div>
-            </div>
-            <div class="dlg-question-en" id="dlg-question-en"></div>
-            <div class="dlg-question-vn" id="dlg-question-vn"></div>
-            <div class="dlg-choices" id="dlg-choices"></div>
+<main class="view" id="view">
+<div class="stage" id="stage">
+
+  <!-- ===================== THỊ TRẤN (ngoài trời) ===================== -->
+  <section class="scene" id="scene-town">
+    <div class="land">
+      <div class="cloud" style="top:6%;left:10%"></div><div class="cloud c2" style="left:60%"></div>
+      <div class="road r-main"></div><div class="road r-h"></div><div class="road r-l"></div><div class="road r-r"></div><div class="road r-bl"></div>
+      <div class="plaza"></div>
+    </div>
+    <i class="tree " style="--x:4;--y:26;--s:7;--px:6;--py:14;--ps:12"></i>
+    <i class="tree " style="--x:32;--y:28;--s:6;--px:8;--py:30;--ps:10"></i>
+    <i class="tree " style="--x:68;--y:28;--s:6;--px:92;--py:30;--ps:10"></i>
+    <i class="tree " style="--x:96;--y:22;--s:7;--px:94;--py:14;--ps:12"></i>
+    <i class="tree pink" style="--x:5;--y:52;--s:7;--px:6;--py:48;--ps:11"></i>
+    <i class="tree pink" style="--x:96;--y:48;--s:7;--px:94;--py:48;--ps:11"></i>
+    <i class="tree " style="--x:4;--y:80;--s:8;--px:5;--py:62;--ps:9"></i>
+    <i class="tree " style="--x:66;--y:62;--s:6;--px:95;--py:62;--ps:9"></i>
+    <i class="tree bush" style="--x:33;--y:96;--s:5;--px:8;--py:100;--ps:6"></i>
+    <i class="tree bush" style="--x:66;--y:96;--s:5;--px:50;--py:100;--ps:6"></i>
+    <div class="fountain" data-solid><i></i><i></i></div>
+
+    <div class="bld t-map" data-act="map" data-solid data-pad="front" style="--x:50;--y:30;--w:19;--px:50;--py:22;--pw:38"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">WORLD MAP</span></div>
+    <div class="bld t-test" data-act="test" data-solid data-pad="front" style="--x:14;--y:28;--w:15;--px:24;--py:32;--pw:27"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">✏️</span><span class="tag">KIỂM TRA</span></div>
+    <div class="bld t-parent" data-act="parent" data-solid data-pad="front" style="--x:86;--y:28;--w:14;--px:76;--py:32;--pw:25"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">🔑</span><span class="tag">PHỤ HUYNH</span></div>
+    <div class="bld t-center" data-act="center" data-solid data-pad="front" style="--x:15;--y:62;--w:20;--px:24;--py:54;--pw:30"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">TRUNG TÂM POKÉMON</span></div>
+    <div class="bld t-arena" data-act="battle" data-solid data-pad="front" style="--x:50;--y:66;--w:20;--px:74;--py:54;--pw:34"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">⚔️</span><span class="tag">ĐẤU ONLINE</span></div>
+    <div class="bld t-study" data-act="study" data-solid data-pad="front" style="--x:16;--y:93.5;--w:14;--px:24;--py:97;--pw:19"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">📚</span><span class="tag">HỌC BÀI</span></div>
+    <div class="bld t-exit" data-act="exit" data-solid data-pad="front" style="--x:50;--y:93.5;--w:9;--px:76;--py:97;--pw:19"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">🚪</span><span class="tag">THOÁT GAME</span></div>
+
+    <!-- Khu vườn thu gọn: bấm hoặc đi vào cổng để vào khu vườn -->
+    <div class="garden" data-act="farm" data-solid data-pad="front" style="--x:84;--y:92;--w:30;--px:50;--py:87;--pw:92">
+      <div class="zone zone-plot">🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱<b>TRỒNG</b></div>
+      <div class="zone zone-pen">🐄🐑<b>NUÔI</b></div>
+      <div class="zone zone-pond">🐟<b>CÁ</b></div>
+      <span class="tag">KHU VƯỜN</span>
+    </div>
+  </section>
+
+  <!-- ===================== KHU VƯỜN (bên trong) ===================== -->
+  <section class="scene" id="scene-farm" hidden>
+    <div class="farm-land"></div>
+    <div class="farm-fence"></div>
+    <div class="farm-sign">KHU VƯỜN</div>
+    <i class="tree " style="--x:7;--y:20;--s:7;--px:8;--py:12;--ps:13"></i>
+    <i class="tree pink" style="--x:93;--y:20;--s:7;--px:92;--py:12;--ps:13"></i>
+    <i class="tree bush" style="--x:7;--y:92;--s:6;--px:8;--py:98;--ps:10"></i>
+    <i class="tree bush" style="--x:93;--y:92;--s:6;--px:92;--py:98;--ps:10"></i>
+    <!-- Mỗi khu chỉ có 1 ô. Nội dung bên trong do pkm.js vẽ (logic vườn) -->
+    <div class="farm-board">
+      <div class="zone zone-plot" id="zone-plant" data-act="slot-plant"><b>TRỒNG TRỌT</b></div>
+      <div class="zone zone-pen" id="zone-animal" data-act="slot-animal"><b>CHĂN NUÔI</b></div>
+      <div class="zone zone-pond" id="zone-fish" data-act="slot-fish"><b>AO CÁ</b></div>
+    </div>
+    <div class="gate" data-act="back" data-pad="inside"><span class="tag">RA THỊ TRẤN</span>⬇️</div>
+  </section>
+
+  <!-- ===================== TRUNG TÂM POKÉMON (bên trong) ===================== -->
+  <section class="scene" id="scene-center" hidden>
+    <div class="inn-land"></div>
+    <div class="inn-wall"><span class="win"></span><span class="logo"></span><h2>TRUNG TÂM POKÉMON</h2><span class="win"></span></div>
+    <div class="rug"></div>
+    <div class="stn " data-act="st-list-team" data-solid data-pad="front" style="--x:14;--y:52;--w:17;--px:26;--py:40;--pw:36"><span class="badge">🗂️</span><span class="tag">QUẢN LÝ POKÉMON</span></div>
+    <div class="stn s-egg" data-act="st-egg-upgrade" data-solid data-pad="front" style="--x:38;--y:52;--w:17;--px:74;--py:40;--pw:36"><span class="badge">🥚</span><span class="tag">ẤP TRỨNG · NÂNG CẤP</span></div>
+    <div class="stn s-shop" data-act="st-item-store" data-solid data-pad="front" style="--x:62;--y:52;--w:17;--px:26;--py:62;--pw:36"><span class="badge">🛒</span><span class="tag">CỬA HÀNG</span></div>
+    <div class="stn s-rank" data-act="st-instruct-ranking" data-solid data-pad="front" style="--x:86;--y:52;--w:17;--px:74;--py:62;--pw:36"><span class="badge">🏆</span><span class="tag">BẢNG XẾP HẠNG</span></div>
+    <div class="gate" data-act="back" data-pad="inside"><span class="tag">RA THỊ TRẤN</span>⬇️</div>
+  </section>
+
+  <!-- nhân vật của mình: Pokémon trong kho, giống phần Đấu Online -->
+  <div class="hero" id="me"><img alt=""><span class="nm"></span></div>
+  <div class="fade" id="fade"></div>
+</div>
+</main>
+
+<div id="toast"></div>
+
+<!-- Chọn hạt giống / thú / cá (do pkm.js điều khiển) -->
+<div class="dlg-overlay" id="pick-overlay">
+    <div class="dlg-box pick-box">
+        <div class="dlg-head">
+            <div class="dlg-portrait">🌾</div>
+            <div class="dlg-name" id="pick-title">Chọn giống</div>
+            <div class="pick-dv">🏅 <span id="pick-dv">0</span></div>
+            <div class="dlg-close" id="pick-close">✕</div>
         </div>
+        <div class="pick-list" id="pick-list"></div>
     </div>
+</div>
 
-    <div id="toast"></div>
+<!-- Khung câu hỏi (pkm_quiz.js tự bật/tắt, chỉ nạp khi cần) -->
+<div id="quiz-overlay">
+    <div class="quiz-card">
+        <div class="quiz-question" id="quiz-word"><div style="color:#888;font-size:13px;">⏳ Preparing question...</div></div>
+        <div class="options-grid" id="quiz-options"></div>
+    </div>
+</div>
 
-    <script>
-        
-        const BG_WIDTH = 1536;
-        const BG_HEIGHT = 1024;
-
-        const NPC_CONFIG = [
-            {
-                id: 'list-team',
-                nameVN: 'Quản lý pokemon',
-                trainer:  { name: 'misty',   top: '50%', left: '15%', width: '18%',  flip: false },
-                pokemon:  { name: 'psyduck', top: '50%', left: '30%', width: '12%',  flip: false },
-                questionEN: 'Do you want to view your Pokémon List, or arrange your Team?',
-                questionVN: 'Bạn muốn xem Danh sách Pokémon, hay sắp xếp Đội hình?',
-                choices: [
-                    { en: 'A. View Pokémon List', vn: 'Xem danh sách Pokémon', href: 'pkm_list.html' },
-                    { en: 'B. Arrange Team',      vn: 'Sắp xếp đội hình',      href: 'pkm_team.html' }
-                ]
-            },
-            {
-                id: 'egg-upgrade',
-                nameVN: 'ấp trứng/nâng cấp',
-                trainer:  { name: 'erika', top: '29%', left: '20%', width: '18%', flip: false },
-                pokemon:  { name: 'eevee', top: '29%', left: '28%', width: '12%', flip: false },
-                questionEN: 'Do you want to hatch an Egg, or upgrade your Pokémon?',
-                questionVN: 'Bạn muốn ấp Trứng, hay nâng cấp Pokémon?',
-                choices: [
-                    { en: 'A. Hatch an Egg',      vn: 'Ấp trứng',            href: 'pkm_egg.html' },
-                    { en: 'B. Upgrade Pokémon',   vn: 'Nâng cấp Pokémon',    href: 'pkm_upgrade.html' }
-                ]
-            },
-            {
-                id: 'item-store',
-                nameVN: 'Cửa hàng',
-                trainer:  { name: 'jasmine',   top: '65%', left: '80%', width: '18%', flip: true },
-                pokemon:  { name: 'magnemite', top: '62%', left: '72%', width: '12%', flip: true },
-                questionEN: 'Do you want to equip Items, or visit the Store?',
-                questionVN: 'Bạn muốn trang bị Đồ, hay vào Cửa hàng?',
-                choices: [
-                    { en: 'A. Equip Items',  vn: 'Trang bị đồ',   href: 'pkm_items.html' },
-                    { en: 'B. Visit Store',  vn: 'Vào cửa hàng',  href: 'pkm_store.html' }
-                ]
-            },
-            {
-                id: 'instruct-ranking',
-                nameVN: 'bảng xếp hạng',
-                trainer:  { name: 'cynthia',  top: '78%', left: '15%', width: '18%', flip: true },
-                pokemon:  { name: 'garchomp', top: '78%', left: '23%', width: '12%', flip: true },
-                questionEN: 'Do you want to read the Instructions, or see the Ranking?',
-                questionVN: 'Bạn muốn xem Hướng dẫn, hay xem Bảng xếp hạng?',
-                choices: [
-                    { en: 'A. Read Instructions', vn: 'Xem hướng dẫn chơi',   href: 'pkm_instruct.html' },
-                    { en: 'B. See Ranking',       vn: 'Xem bảng xếp hạng',    href: 'pkm_ranking.html' }
-                ]
-            }
-        ];
-
-        const DOOR_CONFIG = { top: '90%', left: '70%', width: '7%' };
-        const MAP_CONFIG  = { top: '32%', left: '50%', width: '16%' };
-        const KEY_CONFIG  = { top: '25%', left: '75%', width: '6%' };
-        const GARDEN_CONFIG = { top: '40%', left: '85%', width: '6%' };
-        const TEST_CONFIG   = { top: '70%', left: '40%', width: '7%' };
-        const RANDOM_CONFIG = { top: '70%', left: '60%', width: '7%' };
-        const BATTLE_ONLINE_CONFIG = { top: '55%', left: '50%', width: '7%' };
-
-        const TRAINER_URL = name => `https://play.pokemonshowdown.com/sprites/trainers/${name}.png`;
-        const POKEMON_URL  = name => `https://play.pokemonshowdown.com/sprites/ani/${name}.gif`;
-        const POKEBALL_URL = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/town-map.png';
-        const DOOR_ICON = '🚪';
-        const FALLBACK_TRAINER = 'https://play.pokemonshowdown.com/sprites/trainers/acetrainer.png';
-
-        
-        const scene = document.getElementById('hall-scene');
-        const stage = document.getElementById('hall-stage');
-        (function setHallBackground() {
-            let n = sessionStorage.getItem('pkm_hall_bg');
-            if (!n) {
-                n = String(Math.floor(Math.random() * 10) + 1); // 1 -> 10
-                sessionStorage.setItem('pkm_hall_bg', n);
-            }
-            stage.style.backgroundImage =
-                `url('https://raw.githubusercontent.com/ninjavanxuantruong/mp3vietnam2/main/sanh${n}.png')`;
-        })();
-        function fitStage() {
-            const ratio = BG_WIDTH / BG_HEIGHT;
-            const sceneW = scene.clientWidth;
-            const sceneH = scene.clientHeight;
-            const isMobile = window.matchMedia('(pointer: coarse)').matches;
-
-            let w = sceneW, h = sceneW / ratio;
-            if (isMobile) {
-                if (h < sceneH) { h = sceneH; w = sceneH * ratio; }   // mobile: giữ nguyên như cũ (cover)
-            } else {
-                if (h > sceneH) { h = sceneH; w = sceneH * ratio; }   // PC: đổi sang contain
-            }
-            stage.style.width = w + 'px';
-            stage.style.height = h + 'px';
-        }
-        window.addEventListener('resize', fitStage);
-        window.addEventListener('orientationchange', fitStage);
-        fitStage();
-
-        function placeElement({ top, left, width, flip, imgSrc, imgClass, extraClass, onError, label, onClick }) {
-            const el = document.createElement('div');
-            el.className = 'hs-el' + (flip ? ' flip' : '') + (extraClass ? ' ' + extraClass : '');
-            el.style.top = top;
-            el.style.left = left;
-            el.style.width = width;
-
-            const img = document.createElement('img');
-            img.src = imgSrc;
-            img.alt = label || '';
-            img.loading = 'lazy';
-            if (imgClass) img.className = imgClass;
-            if (onError) img.addEventListener('error', onError);
-            el.appendChild(img);
-
-            if (label) {
-                const glow = document.createElement('div');
-                glow.className = 'hs-glow';
-                el.appendChild(glow);
-                const plate = document.createElement('div');
-                plate.className = 'hs-nameplate';
-                plate.innerHTML = `<b>${label}</b>`;
-                el.appendChild(plate);
-            }
-
-            if (onClick) el.addEventListener('click', onClick);
-            stage.appendChild(el);
-            return el;
-        }
-
-        NPC_CONFIG.forEach(npc => {
-            const openDlg = () => openNpcDialogue(npc);
-
-            placeElement({
-                top: npc.trainer.top, left: npc.trainer.left, width: npc.trainer.width,
-                flip: npc.trainer.flip, imgSrc: TRAINER_URL(npc.trainer.name),
-                imgClass: 'hs-trainer-img', extraClass: 'hs-trainer',
-                label: npc.nameVN, onClick: openDlg,
-                onError: function (e) { e.target.onerror = null; e.target.src = FALLBACK_TRAINER; }
-            });
-
-            placeElement({
-                top: npc.pokemon.top, left: npc.pokemon.left, width: npc.pokemon.width,
-                flip: npc.pokemon.flip, imgSrc: POKEMON_URL(npc.pokemon.name),
-                extraClass: 'hs-pokemon', onClick: openDlg
-            });
-        });
-
-        placeElement({
-            top: DOOR_CONFIG.top, left: DOOR_CONFIG.left, width: DOOR_CONFIG.width,
-            extraClass: 'hs-door',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130">
-                    <rect x="4" y="4" width="92" height="122" rx="30" fill="#2c1f15" stroke="#ffcb05" stroke-width="5"/>
-                    <text x="50" y="80" font-size="46" text-anchor="middle">${DOOR_ICON}</text>
-                 </svg>`),
-            label: 'Thoát',
-            onClick: openDoorDialogue
-        });
-
-        placeElement({
-            top: MAP_CONFIG.top, left: MAP_CONFIG.left, width: MAP_CONFIG.width,
-            extraClass: 'hs-map',
-            imgSrc: POKEBALL_URL,
-            label: 'World Map',
-            onClick: openMapDialogue,
-            onError: function (e) {
-                e.target.onerror = null;
-                e.target.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                        <circle cx="50" cy="50" r="46" fill="#ff4757" stroke="#111" stroke-width="4"/>
-                        <path d="M4 50 H96" stroke="#111" stroke-width="8"/>
-                        <rect x="4" y="46" width="92" height="8" fill="#f4f4f4"/>
-                        <circle cx="50" cy="50" r="16" fill="#f4f4f4" stroke="#111" stroke-width="5"/>
-                     </svg>`);
-            }
-        });
-        placeElement({
-            top: KEY_CONFIG.top, left: KEY_CONFIG.left, width: KEY_CONFIG.width,
-            extraClass: 'hs-key',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" fill="#3a2f0d" stroke="#ffcb05" stroke-width="5"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">🔑</text>
-                 </svg>`),
-            label: 'phụ huynh',
-            onClick: openKeyDialogue
-        });
-        placeElement({
-            top: GARDEN_CONFIG.top, left: GARDEN_CONFIG.left, width: GARDEN_CONFIG.width,
-            extraClass: 'hs-garden',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" fill="#1c3a14" stroke="#6fcf3f" stroke-width="5"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">🌾</text>
-                 </svg>`),
-            label: 'Farm',
-            onClick: () => { window.location.href = 'pkm_garden.html'; }
-        });
-        placeElement({
-            top: TEST_CONFIG.top, left: TEST_CONFIG.left, width: TEST_CONFIG.width,
-            extraClass: 'hs-test',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" fill="#1a2a4a" stroke="#4a90d9" stroke-width="5"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">📝</text>
-                 </svg>`),
-            label: 'Kiểm tra',
-            onClick: () => { window.location.href = 'test-student.html?from=hall'; }
-        });
-
-        placeElement({
-            top: RANDOM_CONFIG.top, left: RANDOM_CONFIG.left, width: RANDOM_CONFIG.width,
-            extraClass: 'hs-random',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" fill="#3a2f0d" stroke="#ffcb05" stroke-width="5"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">🎲</text>
-                 </svg>`),
-            label: 'Học bài',
-            onClick: () => window.pkmRandomPlay()
-        });
-        placeElement({
-            top: BATTLE_ONLINE_CONFIG.top, left: BATTLE_ONLINE_CONFIG.left, width: BATTLE_ONLINE_CONFIG.width,
-            extraClass: 'hs-battle-online',
-            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" fill="#2a0d3a" stroke="#ff5fd8" stroke-width="5"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">⚔️</text>
-                 </svg>`),
-            label: 'Đấu Online',
-            onClick: () => {
-                window.location.href = 'pkm_battle_online.html';
-            }
-        });
-
-        const dlgOverlay = document.getElementById('dlg-overlay');
-        const dlgPortrait = document.getElementById('dlg-portrait');
-        const dlgName = document.getElementById('dlg-name');
-        const dlgQEn = document.getElementById('dlg-question-en');
-        const dlgQVn = document.getElementById('dlg-question-vn');
-        const dlgChoices = document.getElementById('dlg-choices');
-        const dlgClose = document.getElementById('dlg-close');
-
-        function speakEnglish(text) {
-            try {
-                if (!window.speechSynthesis) return;
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(text);
-                u.lang = 'en-US';
-                u.rate = 0.95;
-                window.speechSynthesis.speak(u);
-            } catch (e) { }
-        }
-
-        function closeDialogue() {
-            dlgOverlay.classList.remove('open');
-            if (window.speechSynthesis) window.speechSynthesis.cancel();
-        }
-
-        function openNpcDialogue(npc) {
-            dlgPortrait.src = TRAINER_URL(npc.trainer.name);
-            dlgPortrait.onerror = function () { this.onerror = null; this.src = FALLBACK_TRAINER; };
-            dlgName.textContent = npc.nameVN;
-            dlgQEn.textContent = npc.questionEN;
-            dlgQVn.textContent = npc.questionVN;
-
-            dlgChoices.innerHTML = '';
-            npc.choices.forEach(choice => {
-                const btn = document.createElement('a');
-                btn.href = choice.href;
-                btn.className = 'dlg-choice-btn';
-                btn.innerHTML = `<span class="dlg-choice-en">${choice.en}</span><span class="dlg-choice-vn">${choice.vn}</span>`;
-                dlgChoices.appendChild(btn);
-            });
-
-            dlgOverlay.classList.add('open');
-            speakEnglish(npc.questionEN);
-        }
-
-        function openMapDialogue() {
-            dlgPortrait.src = POKEBALL_URL;
-            dlgPortrait.onerror = function () { this.onerror = null; this.style.display = 'none'; };
-            dlgName.textContent = 'World Map';
-            const qEn = 'Do you want to enter the World Map?';
-            const qVn = 'Bạn có muốn vào Bản Đồ Thế Giới không?';
-            dlgQEn.textContent = qEn;
-            dlgQVn.textContent = qVn;
-
-            dlgChoices.innerHTML = '';
-            const yesBtn = document.createElement('a');
-            yesBtn.href = 'pkm_map.html';
-            yesBtn.className = 'dlg-choice-btn confirm';
-            yesBtn.innerHTML = `<span class="dlg-choice-en">Yes, let's go!</span><span class="dlg-choice-vn">Có, vào ngay</span>`;
-            const noBtn = document.createElement('div');
-            noBtn.className = 'dlg-choice-btn danger';
-            noBtn.innerHTML = `<span class="dlg-choice-en">No, stay here</span><span class="dlg-choice-vn">Không, ở lại sảnh</span>`;
-            noBtn.addEventListener('click', closeDialogue);
-
-            dlgChoices.appendChild(yesBtn);
-            dlgChoices.appendChild(noBtn);
-
-            dlgOverlay.classList.add('open');
-            speakEnglish(qEn);
-        }
-        function openDoorDialogue() {
-            dlgPortrait.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <rect width="100" height="100" fill="#2c1f15"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">🚪</text>
-                 </svg>`);
-            dlgPortrait.onerror = null;
-            dlgName.textContent = 'Cổng Ra';
-            const qEn = 'Do you want to see your results, or exit the game?';
-            const qVn = 'Bạn muốn xem kết quả, hay thoát trò chơi?';
-            dlgQEn.textContent = qEn;
-            dlgQVn.textContent = qVn;
-
-            dlgChoices.innerHTML = '';
-            const saveBtn = document.createElement('a');
-            saveBtn.href = 'pkm_results.html';
-            saveBtn.className = 'dlg-choice-btn confirm';
-            saveBtn.innerHTML = `<span class="dlg-choice-en">A. See Results</span><span class="dlg-choice-vn">Xem kết quả</span>`;
-
-            const exitBtn = document.createElement('div');
-            exitBtn.className = 'dlg-choice-btn danger';
-            exitBtn.innerHTML = `<span class="dlg-choice-en">B. Exit Game</span><span class="dlg-choice-vn">Thoát trò chơi</span>`;
-            exitBtn.addEventListener('click', () => { closeDialogue(); window.__pkmGoExit(); });
-
-            dlgChoices.appendChild(saveBtn);
-            dlgChoices.appendChild(exitBtn);
-
-            dlgOverlay.classList.add('open');
-            speakEnglish(qEn);
-        }
-        function openKeyDialogue() {
-            dlgPortrait.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                    <rect width="100" height="100" fill="#3a2f0d"/>
-                    <text x="50" y="66" font-size="46" text-anchor="middle">🔑</text>
-                 </svg>`);
-            dlgPortrait.onerror = null;
-            dlgName.textContent = 'Chìa Khoá';
-            const qEn = 'Do you want to see your studying results, or get support?';
-            const qVn = 'Bạn muốn xem kết quả học tập, hay cần hỗ trợ?';
-            dlgQEn.textContent = qEn;
-            dlgQVn.textContent = qVn;
-
-            dlgChoices.innerHTML = '';
-            const exerciseBtn = document.createElement('a');
-            exerciseBtn.href = 'parents.html';
-            exerciseBtn.className = 'dlg-choice-btn confirm';
-            exerciseBtn.innerHTML = `<span class="dlg-choice-en">A. See studying results</span><span class="dlg-choice-vn">Xem kết quả học tập</span>`;
-
-            const supportBtn = document.createElement('a');
-            supportBtn.href = 'hotrohocsinh.html';
-            supportBtn.className = 'dlg-choice-btn';
-            supportBtn.innerHTML = `<span class="dlg-choice-en">B. Get Support</span><span class="dlg-choice-vn">Hỗ trợ học sinh</span>`;
-
-            dlgChoices.appendChild(exerciseBtn);
-            dlgChoices.appendChild(supportBtn);
-
-            dlgOverlay.classList.add('open');
-            speakEnglish(qEn);
-        }
-
-        dlgClose.addEventListener('click', closeDialogue);
-        dlgOverlay.addEventListener('click', (e) => { if (e.target === dlgOverlay) closeDialogue(); });
-    </script>
+<div class="dlg-overlay" id="dlg-overlay">
+    <div class="dlg-box" id="dlg-box">
+        <div class="dlg-head">
+            <div class="dlg-portrait" id="dlg-portrait">❔</div>
+            <div class="dlg-name" id="dlg-name">—</div>
+            <div class="dlg-close" id="dlg-close">✕</div>
+        </div>
+        <div class="dlg-question-en" id="dlg-question-en"></div>
+        <div class="dlg-question-vn" id="dlg-question-vn"></div>
+        <div class="dlg-choices" id="dlg-choices"></div>
+    </div>
+</div>
 
     <script type="module">
         import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -680,5 +233,10 @@
     <script src="pkm_presence.js"></script>
     <script src="global-config.js"></script>
     <script src="pkm_random.js"></script>
+<!-- Logic thị trấn: di chuyển, chuyển khu vực, hộp thoại -->
+<script src="pkm_garden_tree.js"></script>
+<!-- Logic vườn (gộp từ pkm_garden cũ, đã đơn giản hóa) -->
+<script src="pkm.js"></script>
+<script src="pkm_town.js"></script>
 </body>
 </html>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Bắt bóng từ vựng - Tương tác webcam</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root{--primary:#2563eb;--dark:#1d4ed8;--green:#16a34a;--bg:#f3f4f6;--text:#1f2937;--muted:#6b7280;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);display:flex;justify-content:center;padding:20px 14px;}
+  .wrap{width:100%;max-width:1100px;}
+  h1{text-align:center;font-size:28px;margin:0 0 16px;color:var(--dark);}
+  .card{background:#fff;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,.08);padding:24px 28px;margin:0 auto 20px;}
+  #setupArea,#resultArea{max-width:980px;}
+  .setup-row{display:flex;flex-wrap:wrap;gap:24px;margin-bottom:18px;}
+  .setup-group{flex:1;min-width:260px;}
+  .group-title{display:block;font-weight:700;font-size:16px;margin:12px 0 8px;color:var(--dark);}
+  .setup-group>.group-title:first-child{margin-top:0;}
+  .radio-line{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;}
+  .radio-line label{display:flex;align-items:center;gap:6px;font-size:16px;cursor:pointer;}
+  select,input[type=text]{width:100%;padding:9px 12px;font-size:16px;border-radius:10px;border:1px solid #d1d5db;background:#fff;margin-bottom:8px;}
+  .two{display:flex;gap:10px;}.two>div{flex:1;}
+  .two span{display:block;font-size:13px;color:var(--muted);margin-bottom:3px;}
+  .range-row{display:none;gap:12px;}.range-col{flex:1;}
+  .range-col span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px;}
+  .btn-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}
+  button{cursor:pointer;border:none;font-family:inherit;}
+  .btn-main{background:var(--primary);color:#fff;font-size:18px;font-weight:700;padding:13px 32px;border-radius:12px;}
+  .btn-main:hover{background:var(--dark);}
+  .btn-secondary{background:#e5e7eb;color:var(--text);font-size:16px;padding:12px 20px;border-radius:12px;}
+  .btn-secondary:hover{background:#d1d5db;}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .status-line{text-align:center;color:var(--muted);font-size:15px;margin-top:8px;}
+
+  #quizArea{display:none;padding:14px;}
+  .hud{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .teams{display:flex;gap:8px;flex-wrap:wrap;}
+  .team{padding:6px 14px;border-radius:999px;background:#e5e7eb;font-weight:700;font-size:16px;}
+  .team.on{background:var(--primary);color:#fff;}
+  .timer{font-size:22px;font-weight:800;color:var(--dark);}
+  .stage{position:relative;background:#111827;border-radius:16px;overflow:hidden;aspect-ratio:16/9;width:100%;}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;}
+  .stage video{transform:scaleX(-1);object-fit:cover;}
+  .cam-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d1d5db;text-align:center;padding:20px;z-index:2;font-size:16px;pointer-events:none;}
+  .chip{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-weight:800;font-size:clamp(15px,2.4vw,24px);color:#fff;border:3px solid transparent;}
+  .chip i{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.9);color:#111;font-style:normal;display:flex;align-items:center;justify-content:center;font-size:15px;}
+  .chip.correct{border-color:#fff;box-shadow:0 0 0 4px #22c55e;}
+  .chip.wrong{opacity:.4;}
+  #turnOverlay{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:rgba(17,24,39,.82);color:#fff;text-align:center;padding:20px;}
+  #turnOverlay h2{margin:0;font-size:clamp(24px,4vw,40px);}
+  #turnMsg{font-size:20px;white-space:pre-line;}
+  .gesture-label{margin-top:8px;text-align:center;font-size:18px;font-weight:700;min-height:26px;color:var(--dark);}
+  .quiz-footer{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px;}
+
+  #resultArea{display:none;text-align:center;}
+  #resultArea h2{font-size:30px;color:var(--dark);}
+  .board{max-width:480px;margin:12px auto 20px;text-align:left;}
+  .board div{display:flex;justify-content:space-between;font-size:24px;font-weight:800;padding:10px 16px;border-radius:12px;background:#f3f4f6;margin-bottom:8px;}
+  .board div:first-child{background:#fef3c7;}
+
+  #fxCanvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50;}
+  #cheer{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.3);font-size:84px;font-weight:900;color:#fff;
+    text-shadow:0 4px 0 rgba(0,0,0,.25),0 0 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;z-index:60;white-space:nowrap;}
+  #cheer.correct{background:linear-gradient(90deg,#f59e0b,#ef4444);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:3px #fff;paint-order:stroke fill;}
+  #cheer.wrong{text-shadow:0 4px 0 #7f1d1d,0 0 24px rgba(0,0,0,.4);}
+  #cheer.show{animation:cheerPop 1.5s ease-out forwards;}
+  @keyframes cheerPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.3);}20%{opacity:1;transform:translate(-50%,-50%) scale(1.15);}35%{transform:translate(-50%,-50%) scale(1);}80%{opacity:1;}100%{opacity:0;transform:translate(-50%,-70%) scale(1);}}
+  @media (max-width:640px){#cheer{font-size:52px;}.card{padding:16px;}}
+</style>
+<link rel="stylesheet" href="fighting-pokemon.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>🏐 Bắt bóng từ vựng - Tương tác webcam</h1>
+
+  <!-- THIẾT LẬP -->
+  <div class="card" id="setupArea">
+    <div class="setup-row">
+      <div class="setup-group">
+        <label class="group-title">1. Phạm vi ôn tập</label>
+        <div class="radio-line">
+          <label><input type="radio" name="scopeMode" value="lesson" checked> Theo bài</label>
+          <label><input type="radio" name="scopeMode" value="topic"> Theo chủ đề</label>
+          <label><input type="radio" name="scopeMode" value="range"> Theo dãy bài</label>
+        </div>
+        <select id="lessonSelect"></select>
+        <select id="topicSelect" style="display:none;"></select>
+        <div class="range-row" id="rangeRow">
+          <div class="range-col"><span>Từ bài</span><select id="rangeStartSelect"></select></div>
+          <div class="range-col"><span>Đến bài</span><select id="rangeEndSelect"></select></div>
+        </div>
+
+        <label class="group-title">2. Dạng câu hỏi</label>
+        <div class="radio-line" style="flex-direction:column;gap:8px;">
+          <label><input type="radio" name="quizMode" value="en2vi" checked> Tiếng Anh → Tiếng Việt</label>
+          <label><input type="radio" name="quizMode" value="vi2en"> Tiếng Việt → Tiếng Anh</label>
+          <label><input type="radio" name="quizMode" value="img2en"> Hình ảnh → Tiếng Anh</label>
+          <label><input type="radio" name="quizMode" value="mixed"> Hỗn hợp (trộn cả 3 dạng)</label>
+        </div>
+
+        <label class="group-title">3. Đội &amp; bố cục</label>
+        <div class="two">
+          <div><span>Số đội (1 = chơi một mình)</span>
+            <select id="teamCountSelect"><option value="1">1 người</option><option value="2" selected>2 đội</option><option value="3">3 đội</option><option value="4">4 đội</option><option value="5">5 đội</option><option value="6">6 đội</option></select></div>
+          <div><span>Thời gian mỗi lượt</span>
+            <select id="turnSelect"><option value="30">30 giây</option><option value="60" selected>60 giây</option><option value="90">90 giây</option><option value="120">120 giây</option><option value="0">Không giới hạn</option></select></div>
+        </div>
+        <span style="display:block;font-size:13px;color:var(--muted);margin-bottom:3px">Bố cục (chia đôi màn hình: mỗi đội đứng 1 nửa, đội trái / đội phải)</span>
+        <select id="layoutSelect">
+          <option value="solo" selected>1 đội mỗi lượt (toàn màn hình)</option>
+          <option value="compete">2 đội cùng lúc – thi đua cùng 1 câu (ai đúng trước được điểm)</option>
+          <option value="separate">2 đội cùng lúc – mỗi bên câu hỏi riêng</option>
+        </select>
+        <input type="text" id="teamNames" placeholder="Tên đội, cách nhau bằng dấu phẩy (để trống = Đội 1, Đội 2...)">
+      </div>
+
+      <div class="setup-group">
+        <label class="group-title">4. Chế độ chơi</label>
+        <select id="modeSelect"><option value="ball" selected>🏐 Bắt bóng</option><option value="fight">🥊 Chiến đấu (đấm quái vật)</option><option value="pokemon">⚡ Pokémon (đấm đòn của Pokémon)</option></select>
+
+        <div id="pokeOpts" style="display:none;">
+          <div class="two">
+            <div><span>Pokémon (đội trái / 1 đội)</span><select id="pokeLineA"></select></div>
+            <div><span>Pokémon (đội phải)</span><select id="pokeLineB"></select></div>
+          </div>
+          <div class="two">
+            <div><span>Dạng bắt đầu</span><select id="pokeStage"></select></div>
+            <div><span>Tiến hoá</span><select id="pokeEvolve"><option value="1" selected>Tiến hoá dần theo cấp</option><option value="0">Giữ nguyên dạng</option></select></div>
+          </div>
+          <div class="two">
+            <div><span>Kiểu đòn</span><select id="pokeSkill"><option value="beam">Chỉ đòn 1 (roi/tia/lửa/nước)</option><option value="shot">Chỉ đòn 2 (lá/cầu/bong bóng)</option><option value="mix" selected>Kết hợp cả hai</option></select></div>
+            <div><span>Tốc độ đòn</span><select id="pokeSpeed"></select></div>
+          </div>
+          <div class="two">
+            <div><span>Tốc độ theo thời gian</span><select id="pokeRamp"><option value="0">Duy trì</option><option value="1" selected>Tăng dần</option></select></div>
+            <div><span>Máu (tim)</span><select id="livesSelect"><option value="0">Không mất máu</option><option value="3">3 tim</option><option value="5" selected>5 tim</option><option value="7">7 tim</option><option value="10">10 tim</option></select></div>
+          </div>
+          <label class="chk"><input type="checkbox" id="wrongLose"> Trả lời sai / hết giờ cũng mất 1 tim</label>
+        </div>
+
+        <label class="group-title">5. Bóng / điểm sáng thường (mỗi lần trúng = 1 điểm)</label>
+        <div class="two">
+          <div><span>Số bóng / điểm sáng mỗi lần (từ - đến)</span>
+            <div class="two"><select id="ballsMin"></select><select id="ballsMax"></select></div></div>
+          <div><span>Tốc độ (chiến đấu: điểm sáng biến mất nhanh/chậm)</span>
+            <select id="speedSelect"><option value="150">Chậm</option><option value="240" selected>Vừa</option><option value="360">Nhanh</option></select></div>
+        </div>
+        <span style="font-size:13px;color:var(--muted)">Hướng bóng (chỉ chế độ bắt bóng)</span>
+        <select id="dirSelect"><option value="multi" selected>Nhiều hướng</option><option value="down">Một hướng (rơi từ trên xuống)</option></select>
+
+        <label class="group-title">6. Câu hỏi (4 màu A-D, đúng = +10 điểm)</label>
+        <div class="two">
+          <div><span>Cứ mỗi … giây có 1 câu</span>
+            <select id="qIntSelect"><option value="5">5 giây</option><option value="8">8 giây</option><option value="10" selected>10 giây</option><option value="15">15 giây</option><option value="20">20 giây</option><option value="30">30 giây</option></select></div>
+          <div><span>Thời gian đọc trước khi bóng ra</span>
+            <select id="readSelect"><option value="2">2 giây</option><option value="3" selected>3 giây</option><option value="5">5 giây</option><option value="8">8 giây</option></select></div>
+        </div>
+        <span style="font-size:13px;color:var(--muted)">Chọn sai</span>
+        <select id="penaltySelect"><option value="0" selected>Không trừ điểm</option><option value="2">Trừ 2 điểm</option></select>
+
+        <label class="group-title">7. Webcam</label>
+        <select id="camSelect"><option value="auto">Tự động (ưu tiên webcam rời)</option></select>
+        <button class="btn-secondary" id="camPermBtn" type="button" style="padding:8px 16px;font-size:14px;">🔍 Tìm / cấp quyền webcam</button>
+
+        <div class="two" style="margin-top:10px;">
+          <div><span>Độ nhạy của tay (thấp = phải chạm đúng / đấm mạnh mới tính)</span>
+            <select id="sensSelect"><option value="1">1 - Rất thấp</option><option value="2">2 - Thấp</option><option value="3" selected>3 - Vừa</option><option value="4">4 - Cao</option><option value="5">5 - Rất cao</option></select></div>
+          <div><span>Số bạn chơi cùng lúc (chế độ 1 đội; chia đôi luôn là 1 bạn/bên)</span>
+            <select id="playersSelect"><option value="1" selected>1 bạn</option><option value="2">2 bạn</option><option value="3">3 bạn</option></select></div>
+        </div>
+
+        <label class="group-title">8. Âm thanh</label>
+        <div class="radio-line"><label><input type="checkbox" id="voiceToggle" checked> 🔊 Đọc câu hỏi, đáp án và lời khen</label></div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-main" id="startBtn">🚀 Bắt đầu</button>
+      <button class="btn-secondary" id="refreshBtn">🔄 Làm mới dữ liệu</button>
+    </div>
+    <div class="status-line" id="statusLine">Đang tải dữ liệu...</div>
+  </div>
+
+  <!-- GAME -->
+  <div class="card" id="quizArea">
+    <div class="hud">
+      <div class="teams" id="teamsBar"></div>
+      <div class="timer" id="timerText"></div>
+    </div>
+    <div class="stage" id="stage">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="gameCanvas"></canvas>
+      <div class="cam-msg" id="camMsg">Đang bật webcam...</div>
+      <!-- bảng câu hỏi (.lpanel) và sprite Pokémon (.poke-sprite) được JS tạo động -->
+      <div id="turnOverlay">
+        <h2 id="turnTitle"></h2>
+        <div id="turnMsg"></div>
+        <button class="btn-main" id="turnBtn">▶ Bắt đầu lượt</button>
+      </div>
+    </div>
+    <div class="gesture-label" id="gestureLabel"></div>
+    <div class="quiz-footer">
+      <button class="btn-secondary" id="pauseBtn">⏸ Tạm dừng</button>
+      <button class="btn-secondary" id="nextTeamBtn">⏭ Dừng lượt, đội kế tiếp</button>
+      <button class="btn-secondary" id="quitBtn">⏹ Kết thúc hẳn</button>
+      <button class="btn-secondary" id="speakBtn" type="button">🔊 Nghe lại</button>
+    </div>
+  </div>
+
+  <!-- KẾT QUẢ -->
+  <div class="card" id="resultArea">
+    <h2>🎉 Kết quả</h2>
+    <div class="board" id="board"></div>
+    <div class="btn-row">
+      <button class="btn-main" id="restartBtn">Chơi lại</button>
+      <button class="btn-secondary" id="backToSetupBtn">Về thiết lập</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="fxCanvas"></canvas>
+<div id="cheer"></div>
+
+<script src="global-config.js"></script>
+<script src="imagecache2.js"></script>
+<script src="fighting-data.js"></script>
+<script src="fighting-battle.js"></script>
+<script src="fighting.js"></script>
+</body>
+</html>

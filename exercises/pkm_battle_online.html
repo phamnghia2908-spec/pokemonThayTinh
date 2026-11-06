@@ -140,11 +140,7 @@
 <div id="lobby-overlay">
     <h1>⚔️ Đấu Online</h1>
     <button id="lobby-random-btn">🎲 Ghép ngẫu nhiên</button>
-    <div id="lobby-tabs">
-        <div class="lobby-tab active" data-tab="idle">🟢 Đang rảnh</div>
-        <div class="lobby-tab" data-tab="playing">⚔️ Đang chơi</div>
-    </div>
-    <div id="lobby-list-wrap"><div class="lobby-empty">Đang tải...</div></div>
+    <div id="world-root"></div>
 </div>
 
 <div id="lb-msgpick">
@@ -233,6 +229,8 @@
 <script src="pkm_presence.js"></script>
 <script src="pkm_battle_net.js"></script>
 <script src="pkm_battle_online.js"></script>
+<script src="pkm_world_art.js"></script>
+<script src="pkm_world.js"></script>
 
 <!-- ================== KHU CHỜ + CHỌN ĐỘI HÌNH ================== -->
 <script>
@@ -269,70 +267,6 @@
     };
     window.PkmPresence.on('queueTimeout', () => toast('Không tìm được đối thủ trong 2 phút, thử lại nhé!'));
 
-    document.querySelectorAll('.lobby-tab').forEach(t => {
-        t.onclick = () => {
-            activeTab = t.dataset.tab;
-            document.querySelectorAll('.lobby-tab').forEach(x => x.classList.toggle('active', x === t));
-            renderActiveTab();
-        };
-    });
-
-    function renderActiveTab() {
-        clearTimeout(pollTimer);
-        if (activeTab === 'idle') renderIdleTab();
-        else renderPlayingTab();
-    }
-
-    // ---------- TAB "ĐANG RẢNH" — chỉ hiện người status=idle ----------
-    function renderIdleTab() {
-        const wrap = document.getElementById('lobby-list-wrap');
-        window.PkmPresence.listOnline('all', (data) => {
-            if (activeTab !== 'idle') return; // đã chuyển tab trong lúc chờ phản hồi
-            myId = myId || window.PkmPresence.getPlayerId();
-            const myClass = window.PkmPresence.getClassName();
-            const idleOnly = (data.users || []).filter(u => u.playerId !== myId && u.status === 'idle');
-            if (idleOnly.length === 0) { wrap.innerHTML = '<div class="lobby-empty">Chưa có ai đang rảnh — thử bấm "Ghép ngẫu nhiên" hoặc chờ thêm nhé!</div>'; }
-            else {
-                idleOnly.sort((a, b) => {
-                    const sa = a.className === myClass ? 0 : 1, sb = b.className === myClass ? 0 : 1;
-                    if (sa !== sb) return sa - sb;
-                    return (a.name || '').localeCompare(b.name || '');
-                });
-                wrap.innerHTML = idleOnly.map(u => `
-                    <div class="lobby-row">
-                        <div><div class="nm">${u.name}</div><div class="cl">${u.className ? 'Lớp ' + u.className : ''}</div></div>
-                        <button class="btn-lobby-chal" data-id="${u.playerId}" data-name="${u.name}">Thách đấu</button>
-                    </div>`).join('');
-                wrap.querySelectorAll('.btn-lobby-chal').forEach(b => b.onclick = () => openMsgPicker(b.dataset.id, b.dataset.name));
-            }
-            pollTimer = setTimeout(renderIdleTab, 4000); // làm mới định kỳ trong lúc đang mở tab này
-        });
-    }
-
-    // ---------- TAB "ĐANG CHƠI" — danh sách các trận đang diễn ra ----------
-    function renderPlayingTab() {
-        const wrap = document.getElementById('lobby-list-wrap');
-        const s = window.PkmPresence.getSocket();
-        if (!s) { wrap.innerHTML = '<div class="lobby-empty">Đang kết nối...</div>'; pollTimer = setTimeout(renderPlayingTab, 1500); return; }
-        s.emit('rooms:list', {}, (data) => {
-            if (activeTab !== 'playing') return;
-            const rooms = (data && data.rooms) || [];
-            wrap.innerHTML = rooms.length === 0
-                ? '<div class="lobby-empty">Chưa có trận nào đang diễn ra.</div>'
-                : rooms.map(r => `
-                    <div class="lobby-row">
-                        <div class="lobby-vs">
-                            <div><div class="nm">${r.a.name}</div><div class="cl">${r.a.className ? 'Lớp ' + r.a.className : ''}</div></div>
-                            <span class="vstxt">VS</span>
-                            <div><div class="nm">${r.b.name}</div><div class="cl">${r.b.className ? 'Lớp ' + r.b.className : ''}</div></div>
-                        </div>
-                    </div>`).join('');
-            pollTimer = setTimeout(renderPlayingTab, 5000);
-        });
-    }
-
-    window.PkmPresence.on('presenceDelta', () => { if (activeTab === 'idle') renderIdleTab(); });
-
     let pickerTarget = null;
     function openMsgPicker(id, name) {
         pickerTarget = id;
@@ -351,11 +285,17 @@
         toast(map[d.reason] || 'Không gửi được lời mời.');
     });
 
-    renderIdleTab();
+    // ---------- THẾ GIỚI: thay cho danh sách 2 tab ----------
+    window.PkmWorld.start({
+        root: document.getElementById('world-root'),
+        onPickPlayer: (id, name) => openMsgPicker(id, name),
+        onToast: toast,
+    });
 
     // ---------- Ghép trận xong (thách đấu được nhận, hoặc ngẫu nhiên) ----------
     window.PkmBattleNet.on('matchFound', () => {
         clearTimeout(pollTimer);
+        window.PkmWorld.stop();
         document.getElementById('lobby-overlay').style.display = 'none';
         wireTeamSelectAndBattle();
     });

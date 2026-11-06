@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lớp Học Thầy Tinh — Thi bằng thẻ ArUco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F6F3EA; --paper-2:#FBF9F3; --ink:#1D2333; --ink-soft:#4B5266;
+  --rule:#C7D3E3; --rule-strong:#6C87A6; --pen-red:#C81D3E; --pen-red-soft:#F6D3DA;
+  --correct:#2F7D5A; --correct-soft:#DCEEE3; --highlight:#FFDD73; --shadow:rgba(29,35,51,.10);
+  --radius:10px;
+  --font-display:"Lora",serif; --font-body:"Inter",system-ui,sans-serif; --font-pen:"Kalam",cursive;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-body);color:var(--ink);background:var(--paper);min-height:100vh}
+.app{max-width:1280px;margin:0 auto;padding:0 20px 64px}
+.hidden{display:none!important}
+
+.masthead{padding-top:24px;border-bottom:3px double var(--rule-strong);margin-bottom:24px}
+.masthead-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{font-size:30px;color:var(--pen-red);transform:rotate(-8deg)}
+.brand h1{font-family:var(--font-display);font-size:25px;margin:0}
+.brand p{margin:2px 0 0;font-size:13px;color:var(--ink-soft)}
+.class-picker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft)}
+.class-picker select{font:inherit;font-size:15px;padding:8px 12px;border-radius:var(--radius);border:1.5px solid var(--rule-strong);background:var(--paper-2);color:var(--ink)}
+.tabs{display:flex;gap:4px}
+.tab{font-family:var(--font-body);font-weight:600;font-size:14.5px;padding:10px 18px;border:none;background:transparent;color:var(--ink-soft);cursor:pointer;border-radius:8px 8px 0 0;position:relative;top:1px}
+.tab.active{color:var(--ink);background:var(--paper-2);border:1.5px solid var(--rule-strong);border-bottom:1.5px solid var(--paper-2)}
+
+.view{display:none}.view.active{display:block}
+
+.card{background:var(--paper-2);border:1.5px solid var(--rule);border-radius:var(--radius);padding:20px 22px;box-shadow:0 2px 10px var(--shadow);margin-bottom:20px}
+.card h2{font-family:var(--font-display);margin:0 0 6px;font-size:20px}
+.card h3{font-family:var(--font-display);margin:0 0 8px;font-size:16px}
+.hint{color:var(--ink-soft);font-size:14px;margin:0 0 14px;line-height:1.5}
+.config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--ink-soft);font-weight:600}
+.field input,.field select,.field textarea{font-family:var(--font-body);font-size:15px;padding:9px 10px;border-radius:8px;border:1.5px solid var(--rule);background:#fff;color:var(--ink)}
+.field.check{flex-direction:row;align-items:center;gap:8px}
+.field.check input{width:auto}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--highlight);outline-offset:1px}
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.btn{font-family:var(--font-body);font-weight:700;font-size:14.5px;padding:11px 20px;border-radius:8px;border:none;cursor:pointer}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--ink);color:var(--paper-2)}
+.btn-pen{background:var(--pen-red);color:#fff}
+.btn-ghost{background:transparent;border:1.5px solid var(--rule-strong);color:var(--ink);padding:9px 14px;font-size:13.5px}
+.status{font-size:13.5px;color:var(--ink-soft)}
+.status.ok{color:var(--correct);font-weight:700}
+.status.err{color:var(--pen-red);font-weight:700}
+
+.mode-switch{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.mode-btn{font-family:var(--font-body);font-weight:700;font-size:13.5px;padding:9px 16px;border-radius:20px;border:1.5px solid var(--rule-strong);background:#fff;color:var(--ink-soft);cursor:pointer}
+.mode-btn.active{background:var(--ink);color:var(--paper-2);border-color:var(--ink)}
+#topicSelect{font:inherit;font-size:14px;padding:8px;border-radius:8px;border:1.5px solid var(--rule);background:#fff;width:100%}
+
+/* ---- preview đề ---- */
+.draft-q{margin-bottom:12px;font-size:14.5px}
+.draft-q .p{font-weight:600}
+.draft-q .c{color:var(--ink-soft);font-size:13.5px}
+.draft-q .c .right{color:var(--correct);font-weight:700}
+.draft-q .a{color:var(--correct);font-size:13px;font-weight:600}
+.sec-tag{display:inline-block;font-size:12px;font-weight:700;background:var(--rule);padding:2px 9px;border-radius:20px;margin:10px 0 8px}
+
+/* ---- làm bài ---- */
+.quiz-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+@media(max-width:1000px){.quiz-grid{grid-template-columns:1fr}}
+.stage-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:var(--ink-soft);font-weight:600;font-size:14px}
+.passage{font-size:16px;line-height:1.7;background:#fff;border:1.5px solid var(--rule);border-radius:8px;padding:12px 16px;margin-bottom:14px;max-height:30vh;overflow:auto}
+.qbig{font-size:clamp(22px,2.8vw,36px);font-weight:700;line-height:1.35;margin-bottom:18px}
+.qchoices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+@media(max-width:640px){.qchoices{grid-template-columns:1fr}}
+.qchoice{display:flex;gap:12px;align-items:center;border:2px solid var(--rule);border-radius:12px;background:#fff;padding:14px 16px;font-size:clamp(18px,2vw,26px);line-height:1.3}
+.qchoice .badge{flex:none;width:2em;height:2em;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:800;font-size:.85em}
+.qchoice .cnt{margin-left:auto;font-size:.6em;color:var(--ink-soft);white-space:nowrap}
+.qchoice.correct{background:var(--correct-soft);border-color:var(--correct)}
+.qchoice.correct .badge{background:var(--correct)}
+.qchoice.dim{opacity:.4}
+.timer-row{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.timer-label{font-weight:700;font-size:14px;min-width:150px}
+.timer{flex:1;height:12px;background:var(--rule);border-radius:6px;overflow:hidden}
+.timer>i{display:block;height:100%;width:0;background:var(--pen-red)}
+.controls{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:12.5px;padding:3px 9px;border-radius:14px;background:var(--rule)}
+.chip.bad{background:var(--pen-red-soft)}
+.live h3{margin-top:12px}
+.live .bars{display:flex;gap:10px;flex-wrap:wrap;font-weight:700;font-size:14px}
+
+.camwrap{position:relative;background:#000;border-radius:10px;overflow:hidden;min-height:120px}
+.camwrap video{display:block;width:100%}
+.camwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.cam-status{font-size:13px;color:var(--ink-soft);margin-top:8px;line-height:1.5}
+
+.board-wrap{overflow:auto;max-height:70vh}
+table.board{border-collapse:collapse;font-size:13px;width:100%}
+.board th,.board td{border:1px solid var(--rule);padding:4px 7px;text-align:center;white-space:nowrap}
+.board th{background:var(--paper);position:sticky;top:0}
+.board td.nm{text-align:left}
+.board td.ok{background:var(--correct-soft);color:var(--correct);font-weight:700}
+.board td.no{background:var(--pen-red-soft);color:var(--pen-red);font-weight:700}
+.board td.tot{font-weight:800}
+
+.foot{text-align:center;color:var(--ink-soft);font-size:12.5px;margin-top:30px}
+
+/* ================= PHÒNG THI (toàn màn hình) ================= */
+.exam{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;color:#F4F1E8;background-color:#0F1526;
+  background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,rgba(150,175,215,.07) 44px);font-family:var(--font-body);overflow:hidden}
+.exam-bar{height:5px;background:rgba(255,255,255,.08);flex:none}
+.exam-bar i{display:block;height:100%;width:0;background:#FFD166;transition:width .1s linear}
+.exam-top{flex:none;display:flex;align-items:center;gap:18px;padding:14px 28px}
+.exam-top .meta{display:flex;align-items:center;gap:12px;font-weight:700;font-size:clamp(14px,1.4vw,20px);white-space:nowrap}
+.exam .pill{background:rgba(255,255,255,.1);border-radius:20px;padding:5px 14px;font-weight:600;font-size:.85em}
+.progress{flex:1;display:flex;gap:4px;min-width:0}
+.progress i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.14);max-width:40px}
+.progress i.done{background:#35C48B}
+.progress i.cur{background:#FFD166}
+.timer-wrap{display:flex;align-items:center;gap:12px;font-weight:700;font-size:15px;color:#C9D3E8}
+.ring{--p:0;--c:#FFD166;position:relative;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.12) 0);display:grid;place-items:center}
+.ring::before{content:"";position:absolute;inset:7px;border-radius:50%;background:#0F1526}
+.ring span{position:relative;font-family:var(--font-display);font-size:32px;font-weight:700;color:#F4F1E8}
+.ring.scan{--c:#4CC3FF}
+.ring.urgent{--c:#FF6B81;animation:throb .5s ease-in-out infinite alternate}
+@keyframes throb{to{transform:scale(1.08)}}
+.xicon{width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#F4F1E8;font-size:18px;cursor:pointer;flex:none}
+.xicon:hover{background:rgba(255,255,255,.16)}
+
+.exam-main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(14px,2.4vh,28px);padding:0 clamp(20px,6vw,110px);overflow:auto}
+.x-passage{font-size:clamp(15px,1.5vw,22px);line-height:1.65;background:rgba(255,255,255,.07);border-left:4px solid #FFD166;border-radius:8px;padding:12px 18px;max-height:24vh;overflow:auto;color:#E7ECF7}
+.x-prompt{margin:0;font-family:var(--font-display);font-weight:600;font-size:clamp(26px,3.6vw,56px);line-height:1.25;text-align:center}
+.exam .qchoices{display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,1.6vw,22px);margin:0}
+.exam .qchoice{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;min-height:clamp(64px,11vh,120px);padding:14px 20px;border:2px solid rgba(255,255,255,.2);border-radius:16px;background:rgba(255,255,255,.06);color:#F4F1E8;font-size:clamp(18px,2.3vw,34px);line-height:1.25;transition:opacity .3s,background .3s,border-color .3s}
+.exam .qchoice .badge{flex:none;position:relative;width:1.9em;height:1.9em;border-radius:50%;background:#FFD166;color:#1A1F33;display:grid;place-items:center;font-weight:800;font-size:.8em}
+.exam .qchoice .txt{position:relative}
+.exam .qchoice .cnt{position:relative;margin-left:auto;font-size:.55em;color:#C9D3E8;white-space:nowrap}
+.exam .qchoice .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.12);transition:width .8s ease}
+.exam .qchoice.correct{background:rgba(53,196,139,.22);border-color:#35C48B}
+.exam .qchoice.correct .badge{background:#35C48B;color:#06251A}
+.exam .qchoice.correct .fill{background:rgba(53,196,139,.3)}
+.exam .qchoice.dim{opacity:.38}
+.banner{align-self:center;display:none;align-items:baseline;gap:14px;padding:10px 28px;border-radius:40px;background:rgba(53,196,139,.18);border:2px solid #35C48B;font-size:clamp(18px,2.2vw,32px);font-weight:700}
+.banner.show{display:flex;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+.banner b{font-family:var(--font-display);font-size:1.5em;font-weight:700}
+.banner small{font-size:.6em;color:#C9D3E8;font-weight:500}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+
+.exam-bottom{flex:none;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:14px 28px 18px}
+.x-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.xbtn{font-family:var(--font-body);font-weight:700;font-size:14.5px;padding:11px 18px;border-radius:10px;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#F4F1E8;cursor:pointer}
+.xbtn:hover{background:rgba(255,255,255,.14)}
+.xbtn.primary{background:#FFD166;border-color:#FFD166;color:#1A1F33}
+.xbtn.primary:hover{background:#FFDC85}
+.xbtn:focus-visible,.xicon:focus-visible{outline:3px solid #FFD166;outline-offset:2px}
+.x-hint{width:100%;font-size:12px;color:#8F9BB8;margin-top:4px}
+.pip{width:260px;flex:none}
+.pip.large{width:440px}
+.pip.off #pipSlot{display:none}
+.pip-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#C9D3E8;margin-bottom:6px;gap:8px}
+.pip-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pip-head button{background:none;border:none;color:#C9D3E8;cursor:pointer;font-size:15px}
+#pipSlot .camwrap{border-radius:12px;border:2px solid rgba(255,255,255,.28)}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(420px,92vw);background:#151D35;color:#F4F1E8;border-left:1px solid rgba(255,255,255,.15);padding:20px;overflow:auto;z-index:3;box-shadow:-10px 0 40px rgba(0,0,0,.4)}
+.drawer h3{font-family:var(--font-display);margin:14px 0 6px;color:#F4F1E8}
+.drawer .chip{background:rgba(255,255,255,.12);color:#F4F1E8}
+.drawer .chip.bad{background:rgba(255,107,129,.3)}
+.drawer .bars span{background:rgba(255,255,255,.1);padding:3px 10px;border-radius:12px}
+.modal{position:absolute;inset:0;z-index:5;background:rgba(5,8,16,.72);display:grid;place-items:center;padding:16px}
+.modal-card{background:var(--paper-2);color:var(--ink);border-radius:14px;padding:22px;width:min(1100px,96vw);max-height:90vh;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.modal-card .board-wrap{max-height:60vh}
+.toast{position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:#FF6B81;color:#2A0A12;padding:10px 18px;border-radius:10px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;z-index:6}
+.toast.show{opacity:1}
+@media (max-width:760px){
+  .exam .qchoices{grid-template-columns:1fr}
+  .pip{width:150px}.pip.large{width:240px}
+  .progress{display:none}
+  .exam-top{padding:10px 14px;gap:10px}.exam-bottom{flex-wrap:wrap;padding:10px 14px}
+}
+@media (prefers-reduced-motion:reduce){.ring.urgent,.banner.show{animation:none}}
+
+/* ---- in ---- */
+@media print{
+  body{background:#fff}
+  .no-print,.masthead,.foot{display:none!important}
+  .view{display:none!important}
+  #cardsView{display:block!important}
+  .app{padding:0;max-width:none}
+  #sheetsWrap{zoom:1!important}
+  .sheet{margin:0!important;box-shadow:none!important}
+}
+@media screen{
+  #sheetsWrap{zoom:.32;transform-origin:top left}
+  .sheet{margin:0 auto 14mm;box-shadow:0 2px 14px rgba(0,0,0,.25)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="masthead no-print">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-mark">✎</span>
+        <div>
+          <h1>Lớp Học Thầy Tinh</h1>
+          <p>Thi trắc nghiệm bằng thẻ ArUco + webcam</p>
+        </div>
+      </div>
+      <div class="class-picker">
+        <label for="classSelect">Lớp</label>
+        <select id="classSelect"><option value="">— đang tải —</option></select>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="cardsView" role="tab" aria-selected="true">1. Tạo thẻ</button>
+      <button class="tab" data-view="composeView" role="tab" aria-selected="false">2. Soạn đề</button>
+      <button class="tab" data-view="quizView" role="tab" aria-selected="false">3. Làm bài</button>
+    </nav>
+  </header>
+
+  <main>
+
+    <!-- ============ 1. TẠO THẺ ============ -->
+    <section id="cardsView" class="view active">
+      <div class="card no-print">
+        <h2>Tạo thẻ ArUco để in</h2>
+        <p class="hint">Mỗi thẻ có 1 mã riêng ở giữa và 4 chữ A, B, C, D ở 4 cạnh. Học sinh xoay thẻ sao cho chữ đáp án mình chọn nằm <strong>trên cùng</strong>. Chỉ cần in 1 lần rồi dùng lại cho mọi bài thi (miễn là giữ nguyên bộ mã).</p>
+        <div class="config-grid">
+          <label class="field"><span>Bộ mã (dictionary)</span><select id="dictSelect"></select></label>
+          <label class="field"><span>Cỡ thẻ</span>
+            <select id="cardSize">
+              <option value="A4">A4 (1 thẻ/trang) — quét xa nhất</option>
+              <option value="A5" selected>A5 (2 thẻ/trang A4 ngang)</option>
+              <option value="A6">A6 (4 thẻ/trang A4)</option>
+            </select></label>
+          <label class="field"><span>Bắt đầu từ số</span><input type="number" id="cardFrom" min="0" value="1"></label>
+          <label class="field"><span>Số lượng thẻ</span><input type="number" id="cardCount" min="1" max="500" value="40"></label>
+        </div>
+        <div class="config-grid">
+          <label class="field" style="grid-column:1/-1"><span>Danh sách tên (mỗi dòng 1 em, dòng 1 = thẻ số 1, dòng 2 = thẻ số 2...). Có thể để trống.</span>
+            <textarea id="roster" rows="6" placeholder="Nguyễn Văn A&#10;Trần Thị B&#10;..."></textarea></label>
+          <label class="field check"><input type="checkbox" id="showNames" checked> In tên dưới số thẻ</label>
+        </div>
+        <div class="actions">
+          <button id="genCardsBtn" class="btn btn-primary">🪪 Tạo thẻ</button>
+          <button id="printBtn" class="btn btn-pen" disabled>🖨️ In / Lưu PDF</button>
+          <button id="downloadBtn" class="btn btn-ghost" disabled>⬇️ Tải file HTML để in</button>
+          <span id="cardsStatus" class="status"></span>
+        </div>
+      </div>
+      <div id="sheetsWrap"><div id="sheets"></div></div>
+    </section>
+
+    <!-- ============ 2. SOẠN ĐỀ ============ -->
+    <section id="composeView" class="view">
+      <div class="card">
+        <h2>Nguồn từ vựng</h2>
+        <p class="hint">Chọn cách lấy từ vựng: theo lớp (tới bài mới nhất), theo dãy bài (cột B), hoặc theo chủ đề (cột G).</p>
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" data-mode="class">🏫 Theo lớp</button>
+          <button type="button" class="mode-btn" data-mode="range">📚 Theo dãy bài</button>
+          <button type="button" class="mode-btn" data-mode="topic">🏷️ Theo chủ đề</button>
+        </div>
+        <div class="mode-panel" data-mode-panel="class"><p class="hint">Lấy toàn bộ từ vựng tới bài mới nhất của lớp đang chọn ở góc trên bên phải.</p></div>
+        <div class="mode-panel hidden" data-mode-panel="range">
+          <div class="config-grid">
+            <label class="field"><span>Từ bài</span><select id="rangeFromSelect"><option value="">— đang tải —</option></select></label>
+            <label class="field"><span>Đến bài</span><select id="rangeToSelect"><option value="">— đang tải —</option></select></label>
+          </div>
+        </div>
+        <div class="mode-panel hidden" data-mode-panel="topic">
+          <label class="field"><span>Chọn chủ đề (giữ Ctrl/Cmd để chọn nhiều)</span>
+            <select id="topicSelect" multiple size="6"><option value="">— đang tải —</option></select></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Thiết lập đề (chỉ trắc nghiệm 4 đáp án)</h2>
+        <p class="hint">Đề dùng ngay, không lưu lên Firebase. Bấm <strong>Tạo đề</strong> để xem thử (có đáp án), ưng thì bấm <strong>Dùng đề này</strong>.</p>
+        <div class="config-grid">
+          <label class="field"><span>📝 Trắc nghiệm nghĩa từ</span><input type="number" id="mcqCount" min="0" max="50" value="10"></label>
+          <label class="field"><span>🎧 Nghe chọn từ</span><input type="number" id="listeningCount" min="0" max="50" value="5"></label>
+          <label class="field"><span>🔊 Phát âm (IPA)</span><input type="number" id="pronunciationCount" min="0" max="50" value="5"></label>
+          <label class="field"><span>🧭 Tìm từ khác chủ đề</span><input type="number" id="oddOneOutCount" min="0" max="20" value="3"></label>
+          <label class="field"><span>❓ Chọn câu trả lời cho câu hỏi</span><input type="number" id="qaToACount" min="0" max="30" value="5"></label>
+          <label class="field"><span>💬 Chọn câu hỏi cho câu trả lời</span><input type="number" id="aToQCount" min="0" max="30" value="5"></label>
+          <label class="field"><span>📖 Đọc hiểu (số câu hỏi)</span><input type="number" id="readingCount" min="0" max="10" value="4"></label>
+          <label class="field check"><input type="checkbox" id="shuffleAll"> Trộn lẫn thứ tự các dạng</label>
+        </div>
+        <div class="actions">
+          <button id="generateBtn" class="btn btn-primary">🎲 Tạo đề</button>
+          <button id="useBtn" class="btn btn-pen" disabled>▶ Dùng đề này</button>
+          <span id="composeStatus" class="status"></span>
+        </div>
+      </div>
+      <div id="draftPreview" class="card hidden"></div>
+    </section>
+
+    <!-- ============ 3. LÀM BÀI ============ -->
+    <section id="quizView" class="view">
+      <div class="quiz-grid">
+        <div>
+          <div class="card" id="quizSetup">
+            <h2>Thiết lập buổi thi</h2>
+            <p id="quizInfo" class="hint">Chưa có đề. Hãy sang tab "Soạn đề" và bấm "Dùng đề này".</p>
+            <div class="config-grid">
+              <label class="field"><span>Chế độ</span>
+                <select id="runMode"><option value="manual">Thủ công (tôi bấm Next)</option><option value="auto">Tự động</option></select></label>
+              <label class="field"><span>Chờ học sinh nghĩ (giây) — auto</span><input type="number" id="thinkSec" min="0" value="10"></label>
+              <label class="field"><span>Thời gian quét (giây)</span><input type="number" id="scanSec" min="1" value="5"></label>
+              <label class="field"><span>Hiện đáp án (giây) — auto</span><input type="number" id="revealSec" min="0" value="4"></label>
+              <label class="field"><span>Thẻ từ số</span><input type="number" id="quizFrom" min="0" value="1"></label>
+              <label class="field"><span>Đến số</span><input type="number" id="quizTo" min="0" value="40"></label>
+              <label class="field"><span>Số khung hình tối thiểu để tính</span><input type="number" id="minFrames" min="1" value="3"></label>
+              <label class="field"><span>Độ rộng ảnh khi nhận diện</span>
+                <select id="detectWidth"><option value="960">960 (nhanh)</option><option value="1280" selected>1280 (cân bằng)</option><option value="1600">1600</option><option value="1920">1920 (xa, chậm)</option></select></label>
+              <label class="field"><span>Bù xoay camera</span>
+                <select id="rotOffset"><option value="0">0° (bình thường)</option><option value="90">+90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+              <label class="field"><span>Bộ mã (phải trùng với lúc in thẻ)</span><select id="dictSelect2"></select></label>
+              <label class="field check"><input type="checkbox" id="autoReveal" checked> Tự hiện đáp án sau khi quét</label>
+              <label class="field check"><input type="checkbox" id="sfxOn" checked> Âm thanh tích tắc đếm ngược</label>
+            </div>
+            <div class="actions">
+              <button id="startBtn" class="btn btn-pen" disabled>▶ Bắt đầu thi</button>
+              <span id="quizStatus" class="status"></span>
+            </div>
+          </div>
+
+          <div id="scoreboard" class="card hidden"></div>
+        </div>
+
+        <aside class="card">
+          <h3>Camera</h3>
+          <div class="config-grid" style="grid-template-columns:1fr">
+            <label class="field"><span>Chọn camera</span><select id="camSelect"><option value="">(mặc định)</option></select></label>
+            <label class="field check"><input type="checkbox" id="testMode"> Chế độ thử: hiện ID + đáp án nhận được</label>
+          </div>
+          <div class="actions" style="margin-bottom:10px">
+            <button id="camBtn" class="btn btn-primary">📹 Bật camera</button>
+          </div>
+          <div id="camSlot"><div class="camwrap" id="camwrap"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div></div>
+          <div id="camStatus" class="cam-status">Camera đang tắt.</div>
+        </aside>
+      </div>
+    </section>
+
+  </main>
+  <footer class="foot no-print">Lớp Học Thầy Tinh — thi bằng thẻ ArUco</footer>
+</div>
+<div id="stage" class="exam hidden" role="dialog" aria-label="Phòng thi">
+  <div class="exam-bar"><i id="timerFill"></i></div>
+  <header class="exam-top">
+    <div class="meta"><span id="qSec" class="pill"></span><span id="qCount"></span></div>
+    <div id="progress" class="progress"></div>
+    <div class="timer-wrap"><span id="timerLabel"></span><div id="timerRing" class="ring"><span id="timerNum"></span></div></div>
+    <button id="sfxBtn" class="xicon" type="button" title="Bật/tắt âm thanh (M)">🔊</button>
+    <button id="exitBtn" class="xicon" type="button" title="Thoát phòng thi">✕</button>
+  </header>
+  <main class="exam-main">
+    <div id="passage" class="x-passage hidden"></div>
+    <h2 id="qPrompt" class="x-prompt"></h2>
+    <div id="qChoices" class="qchoices"></div>
+    <div id="resultBanner" class="banner"></div>
+  </main>
+  <footer class="exam-bottom">
+    <div class="x-controls">
+      <button id="prevBtn" class="xbtn" type="button">◀ Trước</button>
+      <button id="scanBtn" class="xbtn primary" type="button">📷 Quét</button>
+      <button id="addScanBtn" class="xbtn" type="button">➕ Quét bổ sung</button>
+      <button id="revealBtn" class="xbtn" type="button">👁 Hiện đáp án</button>
+      <button id="pauseBtn" class="xbtn hidden" type="button">⏸ Tạm dừng</button>
+      <button id="replayBtn" class="xbtn hidden" type="button">🔊 Nghe lại</button>
+      <button id="detailBtn" class="xbtn hidden" type="button">📋 Chi tiết</button>
+      <button id="boardBtn" class="xbtn" type="button">📊 Bảng điểm</button>
+      <button id="nextBtn" class="xbtn primary" type="button">Sau ▶</button>
+      <div class="x-hint">← → chuyển câu · S quét · P tạm dừng (auto) · D chi tiết · M tắt/bật tiếng</div>
+    </div>
+    <div id="pip" class="pip">
+      <div class="pip-head"><span id="pipStatus">Camera</span><button id="pipBtn" type="button" title="Đổi cỡ / ẩn camera">⤢</button></div>
+      <div id="pipSlot"></div>
+    </div>
+  </footer>
+  <aside id="liveBox" class="drawer live hidden"></aside>
+  <div id="boardModal" class="modal hidden"><div class="modal-card">
+    <div id="boardBody"></div>
+    <div class="actions"><button id="boardClose" class="btn btn-ghost" type="button">Đóng</button><button id="boardExit" class="btn btn-pen" type="button">Kết thúc &amp; thoát</button></div>
+  </div></div>
+  <div id="toast" class="toast"></div>
+</div>
+<script type="module" src="test-qr.js"></script>
+</body>
+</html>

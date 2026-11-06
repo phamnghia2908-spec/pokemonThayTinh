@@ -1,0 +1,33 @@
+/* fighting-pokemon.css — giao diện chế độ Pokémon + bảng câu hỏi theo từng làn (chia đôi màn hình). */
+
+/* thứ tự lớp: video(0) < sprite Pokémon(1) < canvas hiệu ứng(2) < thông báo cam(2) < bảng câu hỏi(3) < overlay(5) */
+.stage video { z-index: 0; }
+.stage canvas { z-index: 2; }
+.poke-sprite {
+  position: absolute; left: 0; top: 0; z-index: 1; display: none; pointer-events: none;
+  image-rendering: pixelated; will-change: transform, height; transform-origin: center;
+  filter: drop-shadow(0 10px 14px rgba(0,0,0,.55));
+}
+
+/* bảng câu hỏi: 1 bảng rộng (1 đội / thi đua) hoặc 2 bảng nửa màn (câu hỏi riêng) */
+.lpanel { position: absolute; top: 0; z-index: 3; display: none; background: rgba(17,24,39,.78); color: #fff; padding: 8px 14px 10px; text-align: center; }
+.lpanel.wide { left: 0; right: 0; }
+.lpanel.half { width: 50%; }
+.lpanel.half.l { left: 0; border-right: 2px solid rgba(255,255,255,.35); }
+.lpanel.half.r { right: 0; }
+.lpanel .qcount { font-size: 20px; font-weight: 800; color: #fde047; min-height: 24px; }
+.lpanel .qtext { font-size: clamp(20px, 3.6vw, 36px); font-weight: 800; }
+.lpanel .qimg { max-height: 130px; max-width: 60%; border-radius: 12px; display: none; }
+.lpanel .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.lpanel.half .qtext { font-size: clamp(16px, 2.6vw, 28px); }
+.lpanel.half .qimg { max-height: 90px; }
+.lpanel.half .chip { font-size: clamp(12px, 1.6vw, 18px); padding: 5px 10px; }
+.lpanel.half .chip i { width: 22px; height: 22px; font-size: 13px; }
+
+/* vạch chia đôi (thêm cho dễ nhìn ngoài canvas) */
+.stage.split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: rgba(255,255,255,.6); z-index: 2; pointer-events: none; }
+
+/* khối tuỳ chọn Pokémon trong màn thiết lập */
+#pokeOpts { border: 2px dashed #c7d2fe; background: #eef2ff; border-radius: 12px; padding: 10px 12px; margin: 6px 0 10px; }
+#pokeOpts .two { margin-bottom: 4px; }
+#pokeOpts label.chk { display: flex; align-items: center; gap: 6px; font-size: 15px; cursor: pointer; margin: 2px 0 4px; }

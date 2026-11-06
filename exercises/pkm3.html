@@ -20,7 +20,6 @@
         color: var(--text);
     }
 
-    /* ===================== HEADER BAR ===================== */
     .header-bar {
         position: fixed; top: 0; left: 0; right: 0; height: 56px;
         background: rgba(10, 15, 30, 0.92);
@@ -50,7 +49,6 @@
     .pill.exp { border-color: #ffd700; color: #ffd700; }
     .pill.dv  { border-color: #7ec8ff; color: #7ec8ff; }
 
-    /* ===================== HALL SCENE (nền ảnh thật) ===================== */
     .hall-scene {
         position: fixed; top: 56px; left: 0; right: 0; bottom: 0;
         display: flex; align-items: center; justify-content: center;
@@ -58,19 +56,16 @@
         overflow: hidden;
     }
 
-    /* .hall-stage được JS set width/height chính xác theo tỉ lệ ảnh nền
-       (1536x1024) để mọi offset % luôn khớp đúng trên PC lẫn mobile */
     .hall-stage {
         position: relative;
-        background-image: url('https://raw.githubusercontent.com/ninjavanxuantruong/mp3vietnam2/main/sanh1.png');
+        
         background-size: 100% 100%;
         background-repeat: no-repeat;
     }
 
-    /* ===================== PHẦN TỬ CÓ THỂ BẤM (trainer / pokemon / cửa / quả cầu) ===================== */
     .hs-el {
         position: absolute;
-        transform: translate(-50%, -100%); /* neo theo điểm chân (bottom-center) */
+        transform: translate(-50%, -100%);
         cursor: pointer;
     }
     .hs-el img {
@@ -84,7 +79,6 @@
     .hs-el:active img { transform: scale(0.93); }
     .hs-el.flip:active img { transform: scaleX(-1) scale(0.93); }
 
-    /* Nhịp thở cho trainer (ảnh tĩnh) */
     .hs-trainer img {
         transform-origin: bottom center;
         animation: breathe 2.6s ease-in-out infinite;
@@ -118,14 +112,13 @@
         pointer-events: none;
     }
 
-    /* Quả cầu Pokémon (World Map) */
     .hs-map img { animation: orbFloat 3.2s ease-in-out infinite; }
+    .hs-garden img { animation: orbFloat 3.6s ease-in-out infinite; }
     @keyframes orbFloat {
         0%, 100% { transform: translateY(0) rotate(-4deg); }
         50%      { transform: translateY(-10px) rotate(4deg); }
     }
 
-    /* ===================== DIALOGUE BOX (RPG style) ===================== */
     .dlg-overlay {
         position: fixed; inset: 0; background: rgba(0,0,0,0);
         z-index: 2000; display: flex; align-items: flex-end; justify-content: center;
@@ -174,7 +167,6 @@
     .dlg-choice-btn.danger { border-color: rgba(231,76,60,0.4); background: rgba(231,76,60,0.08); }
     .dlg-choice-btn.danger:hover { background: rgba(231,76,60,0.15); border-color: #e74c3c; }
 
-    /* ===================== TOAST ===================== */
     #toast {
         position: fixed; top: 66px; left: 50%; transform: translateX(-50%);
         background: rgba(0,0,0,0.85); color: white; padding: 8px 20px; border-radius: 20px;
@@ -185,7 +177,6 @@
 </head>
 <body>
 
-    <!-- HEADER BAR -->
     <div class="header-bar">
         <div class="trainer-avatar">🧢</div>
         <div class="trainer-info">
@@ -198,12 +189,10 @@
         </div>
     </div>
 
-    <!-- HALL SCENE -->
     <div class="hall-scene" id="hall-scene">
         <div class="hall-stage" id="hall-stage"></div>
     </div>
 
-    <!-- DIALOGUE BOX OVERLAY (dùng chung cho mọi NPC + Map) -->
     <div class="dlg-overlay" id="dlg-overlay">
         <div class="dlg-box" id="dlg-box">
             <div class="dlg-head">
@@ -220,27 +209,16 @@
     <div id="toast"></div>
 
     <script>
-        /* =========================================================
-           KÍCH THƯỚC ẢNH NỀN GỐC — dùng để tính tỉ lệ khung sảnh.
-           Đổi nếu bạn thay ảnh nền khác kích thước.
-           ========================================================= */
+        
         const BG_WIDTH = 1536;
         const BG_HEIGHT = 1024;
 
-        /* =========================================================
-           CẤU HÌNH VỊ TRÍ — TẤT CẢ offset top/left tính theo % CHIỀU
-           RỘNG/CAO CỦA KHUNG SẢNH (khớp đúng ảnh nền trên mọi máy).
-           width cũng tính theo % chiều rộng khung sảnh.
-           Mỗi trainer & pokemon có top/left/width RIÊNG để bạn tự
-           sắp cho khớp với ảnh nền. Toạ độ neo là ĐIỂM CHÂN
-           (bottom-center) của từng ảnh — dễ đặt "đứng" trên sàn.
-           ========================================================= */
         const NPC_CONFIG = [
             {
                 id: 'list-team',
-                nameVN: 'Misty',
-                trainer:  { name: 'misty',   top: '90%', left: '85%', width: '18%',  flip: false },
-                pokemon:  { name: 'psyduck', top: '90%', left: '77%', width: '12%',  flip: false },
+                nameVN: 'Quản lý pokemon',
+                trainer:  { name: 'misty',   top: '50%', left: '15%', width: '18%',  flip: false },
+                pokemon:  { name: 'psyduck', top: '50%', left: '30%', width: '12%',  flip: false },
                 questionEN: 'Do you want to view your Pokémon List, or arrange your Team?',
                 questionVN: 'Bạn muốn xem Danh sách Pokémon, hay sắp xếp Đội hình?',
                 choices: [
@@ -250,9 +228,9 @@
             },
             {
                 id: 'egg-upgrade',
-                nameVN: 'Erika',
-                trainer:  { name: 'erika', top: '60%', left: '80%', width: '18%', flip: false },
-                pokemon:  { name: 'eevee', top: '62%', left: '72%', width: '12%', flip: false },
+                nameVN: 'ấp trứng/nâng cấp',
+                trainer:  { name: 'erika', top: '29%', left: '20%', width: '18%', flip: false },
+                pokemon:  { name: 'eevee', top: '29%', left: '28%', width: '12%', flip: false },
                 questionEN: 'Do you want to hatch an Egg, or upgrade your Pokémon?',
                 questionVN: 'Bạn muốn ấp Trứng, hay nâng cấp Pokémon?',
                 choices: [
@@ -262,9 +240,9 @@
             },
             {
                 id: 'item-store',
-                nameVN: 'Jasmine',
-                trainer:  { name: 'jasmine',   top: '60%', left: '20%', width: '18%', flip: true },
-                pokemon:  { name: 'magnemite', top: '62%', left: '28%', width: '12%', flip: true },
+                nameVN: 'Cửa hàng',
+                trainer:  { name: 'jasmine',   top: '65%', left: '80%', width: '18%', flip: true },
+                pokemon:  { name: 'magnemite', top: '62%', left: '72%', width: '12%', flip: true },
                 questionEN: 'Do you want to equip Items, or visit the Store?',
                 questionVN: 'Bạn muốn trang bị Đồ, hay vào Cửa hàng?',
                 choices: [
@@ -274,9 +252,9 @@
             },
             {
                 id: 'instruct-ranking',
-                nameVN: 'Cynthia',
-                trainer:  { name: 'cynthia',  top: '90%', left: '15%', width: '18%', flip: true },
-                pokemon:  { name: 'garchomp', top: '90%', left: '23%', width: '12%', flip: true },
+                nameVN: 'bảng xếp hạng',
+                trainer:  { name: 'cynthia',  top: '78%', left: '15%', width: '18%', flip: true },
+                pokemon:  { name: 'garchomp', top: '78%', left: '23%', width: '12%', flip: true },
                 questionEN: 'Do you want to read the Instructions, or see the Ranking?',
                 questionVN: 'Bạn muốn xem Hướng dẫn, hay xem Bảng xếp hạng?',
                 choices: [
@@ -286,9 +264,13 @@
             }
         ];
 
-        const DOOR_CONFIG = { top: '30%', left: '50%', width: '7%' };
-        const MAP_CONFIG  = { top: '75%', left: '50%', width: '16%' };
-        const KEY_CONFIG  = { top: '30%', left: '10%', width: '6%' }; // ← tự chỉnh top/left/width cho khớp ảnh nền
+        const DOOR_CONFIG = { top: '90%', left: '70%', width: '7%' };
+        const MAP_CONFIG  = { top: '32%', left: '50%', width: '16%' };
+        const KEY_CONFIG  = { top: '25%', left: '75%', width: '6%' };
+        const GARDEN_CONFIG = { top: '40%', left: '85%', width: '6%' };
+        const TEST_CONFIG   = { top: '70%', left: '40%', width: '7%' };
+        const RANDOM_CONFIG = { top: '70%', left: '60%', width: '7%' };
+        const BATTLE_ONLINE_CONFIG = { top: '55%', left: '50%', width: '7%' };
 
         const TRAINER_URL = name => `https://play.pokemonshowdown.com/sprites/trainers/${name}.png`;
         const POKEMON_URL  = name => `https://play.pokemonshowdown.com/sprites/ani/${name}.gif`;
@@ -296,15 +278,30 @@
         const DOOR_ICON = '🚪';
         const FALLBACK_TRAINER = 'https://play.pokemonshowdown.com/sprites/trainers/acetrainer.png';
 
-        /* ---------- Fit khung sảnh đúng tỉ lệ ảnh nền trên mọi màn hình ---------- */
+        
         const scene = document.getElementById('hall-scene');
         const stage = document.getElementById('hall-stage');
+        (function setHallBackground() {
+            let n = sessionStorage.getItem('pkm_hall_bg');
+            if (!n) {
+                n = String(Math.floor(Math.random() * 10) + 1); // 1 -> 10
+                sessionStorage.setItem('pkm_hall_bg', n);
+            }
+            stage.style.backgroundImage =
+                `url('https://raw.githubusercontent.com/ninjavanxuantruong/mp3vietnam2/main/sanh${n}.png')`;
+        })();
         function fitStage() {
             const ratio = BG_WIDTH / BG_HEIGHT;
             const sceneW = scene.clientWidth;
             const sceneH = scene.clientHeight;
+            const isMobile = window.matchMedia('(pointer: coarse)').matches;
+
             let w = sceneW, h = sceneW / ratio;
-            if (h < sceneH) { h = sceneH; w = sceneH * ratio; } // COVER: luôn phủ đầy màn hình, mép dư bị cắt (đã có overflow:hidden ở .hall-scene)
+            if (isMobile) {
+                if (h < sceneH) { h = sceneH; w = sceneH * ratio; }   // mobile: giữ nguyên như cũ (cover)
+            } else {
+                if (h > sceneH) { h = sceneH; w = sceneH * ratio; }   // PC: đổi sang contain
+            }
             stage.style.width = w + 'px';
             stage.style.height = h + 'px';
         }
@@ -312,7 +309,6 @@
         window.addEventListener('orientationchange', fitStage);
         fitStage();
 
-        /* ---------- Helper tạo 1 phần tử đặt trên sảnh ---------- */
         function placeElement({ top, left, width, flip, imgSrc, imgClass, extraClass, onError, label, onClick }) {
             const el = document.createElement('div');
             el.className = 'hs-el' + (flip ? ' flip' : '') + (extraClass ? ' ' + extraClass : '');
@@ -343,7 +339,6 @@
             return el;
         }
 
-        /* ---------- Dựng NPC (trainer + pokémon riêng biệt, cùng mở 1 hộp thoại) ---------- */
         NPC_CONFIG.forEach(npc => {
             const openDlg = () => openNpcDialogue(npc);
 
@@ -362,7 +357,6 @@
             });
         });
 
-        /* ---------- Cửa Exit ---------- */
         placeElement({
             top: DOOR_CONFIG.top, left: DOOR_CONFIG.left, width: DOOR_CONFIG.width,
             extraClass: 'hs-door',
@@ -375,7 +369,6 @@
             onClick: openDoorDialogue
         });
 
-        /* ---------- Quả cầu Pokémon (World Map) ---------- */
         placeElement({
             top: MAP_CONFIG.top, left: MAP_CONFIG.left, width: MAP_CONFIG.width,
             extraClass: 'hs-map',
@@ -393,7 +386,6 @@
                      </svg>`);
             }
         });
-        /* ---------- Chìa khoá (mở bài tập / hỗ trợ học sinh) ---------- */
         placeElement({
             top: KEY_CONFIG.top, left: KEY_CONFIG.left, width: KEY_CONFIG.width,
             extraClass: 'hs-key',
@@ -402,11 +394,57 @@
                     <circle cx="50" cy="50" r="46" fill="#3a2f0d" stroke="#ffcb05" stroke-width="5"/>
                     <text x="50" y="66" font-size="46" text-anchor="middle">🔑</text>
                  </svg>`),
-            label: 'Chìa khoá',
+            label: 'phụ huynh',
             onClick: openKeyDialogue
         });
+        placeElement({
+            top: GARDEN_CONFIG.top, left: GARDEN_CONFIG.left, width: GARDEN_CONFIG.width,
+            extraClass: 'hs-garden',
+            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="46" fill="#1c3a14" stroke="#6fcf3f" stroke-width="5"/>
+                    <text x="50" y="66" font-size="46" text-anchor="middle">🌾</text>
+                 </svg>`),
+            label: 'Farm',
+            onClick: () => { window.location.href = 'pkm_garden.html'; }
+        });
+        placeElement({
+            top: TEST_CONFIG.top, left: TEST_CONFIG.left, width: TEST_CONFIG.width,
+            extraClass: 'hs-test',
+            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="46" fill="#1a2a4a" stroke="#4a90d9" stroke-width="5"/>
+                    <text x="50" y="66" font-size="46" text-anchor="middle">📝</text>
+                 </svg>`),
+            label: 'Kiểm tra',
+            onClick: () => { window.location.href = 'test-student.html?from=hall'; }
+        });
 
-        /* ---------- Dialogue box dùng chung ---------- */
+        placeElement({
+            top: RANDOM_CONFIG.top, left: RANDOM_CONFIG.left, width: RANDOM_CONFIG.width,
+            extraClass: 'hs-random',
+            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="46" fill="#3a2f0d" stroke="#ffcb05" stroke-width="5"/>
+                    <text x="50" y="66" font-size="46" text-anchor="middle">🎲</text>
+                 </svg>`),
+            label: 'Học bài',
+            onClick: () => window.pkmRandomPlay()
+        });
+        placeElement({
+            top: BATTLE_ONLINE_CONFIG.top, left: BATTLE_ONLINE_CONFIG.left, width: BATTLE_ONLINE_CONFIG.width,
+            extraClass: 'hs-battle-online',
+            imgSrc: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="46" fill="#2a0d3a" stroke="#ff5fd8" stroke-width="5"/>
+                    <text x="50" y="66" font-size="46" text-anchor="middle">⚔️</text>
+                 </svg>`),
+            label: 'Đấu Online',
+            onClick: () => {
+                window.location.href = 'pkm_battle_online.html';
+            }
+        });
+
         const dlgOverlay = document.getElementById('dlg-overlay');
         const dlgPortrait = document.getElementById('dlg-portrait');
         const dlgName = document.getElementById('dlg-name');
@@ -423,7 +461,7 @@
                 u.lang = 'en-US';
                 u.rate = 0.95;
                 window.speechSynthesis.speak(u);
-            } catch (e) { /* im lặng nếu trình duyệt không hỗ trợ */ }
+            } catch (e) { }
         }
 
         function closeDialogue() {
@@ -484,8 +522,8 @@
                  </svg>`);
             dlgPortrait.onerror = null;
             dlgName.textContent = 'Cổng Ra';
-            const qEn = 'Do you want to save your results, or exit the game?';
-            const qVn = 'Bạn muốn lưu kết quả, hay thoát trò chơi?';
+            const qEn = 'Do you want to see your results, or exit the game?';
+            const qVn = 'Bạn muốn xem kết quả, hay thoát trò chơi?';
             dlgQEn.textContent = qEn;
             dlgQVn.textContent = qVn;
 
@@ -493,7 +531,7 @@
             const saveBtn = document.createElement('a');
             saveBtn.href = 'pkm_results.html';
             saveBtn.className = 'dlg-choice-btn confirm';
-            saveBtn.innerHTML = `<span class="dlg-choice-en">A. Save Results</span><span class="dlg-choice-vn">Lưu kết quả</span>`;
+            saveBtn.innerHTML = `<span class="dlg-choice-en">A. See Results</span><span class="dlg-choice-vn">Xem kết quả</span>`;
 
             const exitBtn = document.createElement('div');
             exitBtn.className = 'dlg-choice-btn danger';
@@ -521,23 +559,14 @@
 
             dlgChoices.innerHTML = '';
             const exerciseBtn = document.createElement('a');
-            exerciseBtn.href = '../exercise1.html';
+            exerciseBtn.href = 'parents.html';
             exerciseBtn.className = 'dlg-choice-btn confirm';
             exerciseBtn.innerHTML = `<span class="dlg-choice-en">A. See studying results</span><span class="dlg-choice-vn">Xem kết quả học tập</span>`;
 
-            const supportBtn = document.createElement('div');
+            const supportBtn = document.createElement('a');
+            supportBtn.href = 'hotrohocsinh.html';
             supportBtn.className = 'dlg-choice-btn';
             supportBtn.innerHTML = `<span class="dlg-choice-en">B. Get Support</span><span class="dlg-choice-vn">Hỗ trợ học sinh</span>`;
-            supportBtn.addEventListener('click', () => {
-                const pass = prompt('Nhập mật khẩu để vào trang Hỗ trợ học sinh:');
-                if (pass === null) return; // bấm Hủy
-                if (pass === '260794') {
-                    closeDialogue();
-                    window.location.href = 'hotrohocsinh.html';
-                } else {
-                    alert('Sai mật khẩu!');
-                }
-            });
 
             dlgChoices.appendChild(exerciseBtn);
             dlgChoices.appendChild(supportBtn);
@@ -568,7 +597,7 @@
 
         const SAVE_KEYS = [
             'pkm_inventory', 'pkm_global_exp', 'pkm_global_dv',
-            'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids'
+            'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids', 'pkm_garden_state'
         ];
 
         function updateProfileUI() {
@@ -624,16 +653,32 @@
     </script>
     <!-- ✅ nạp file đồng bộ điểm học tập (bao gồm cả Battle) -->
     <script type="module" src="pkm_sync_score.js"></script>
+    <!-- ✅ nạp file đồng bộ EXP/Danh vọng/kho đồ (trước đây chỉ có ở pkm_results.html,
+         giờ nút Thoát ở đây gọi luôn để không phải tự vào đó bấm nút nữa) -->
+    <script type="module" src="pkm_sync_progress.js"></script>
     <script>
-            window.__pkmGoExit = function () {
-                const href = '../index.html';
+        // Bấm "Thoát" giờ lưu CẢ 2 nơi cùng lúc: điểm học tập (như cũ) VÀ
+        // EXP/Danh vọng/kho đồ (trước đây phải tự vào pkm_results.html bấm nút
+        // mới lưu). Dùng Promise.allSettled để dù 1 trong 2 lỗi/mạng chậm, cái
+        // còn lại vẫn được thử, và vẫn thoát ra bình thường sau đó.
+        window.__pkmGoExit = function () {
+            const href = '../index.html';
             const goNow = () => window.location.href = href;
-            if (window.syncLearningResultToFirebase) {
-                window.syncLearningResultToFirebase().finally(goNow);
+
+            const tasks = [];
+            if (window.syncLearningResultToFirebase) tasks.push(window.syncLearningResultToFirebase());
+            if (window.savePkmProgressToFirebase) tasks.push(window.savePkmProgressToFirebase());
+
+            if (tasks.length > 0) {
+                Promise.allSettled(tasks).finally(goNow);
             } else {
                 goNow();
             }
         };
     </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="pkm_presence.js"></script>
+    <script src="global-config.js"></script>
+    <script src="pkm_random.js"></script>
 </body>
 </html>

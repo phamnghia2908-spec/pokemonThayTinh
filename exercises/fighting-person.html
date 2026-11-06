@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Chiến đấu người que - góc nhìn thứ nhất</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root{--primary:#2563eb;--dark:#1d4ed8;--bg:#0f172a;--text:#e5e7eb;--muted:#94a3b8;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);display:flex;justify-content:center;padding:18px 14px;}
+  .wrap{width:100%;max-width:1400px;}
+  h1{text-align:center;font-size:26px;margin:0 0 14px;color:#fff;}
+  .card{background:#1e293b;border-radius:16px;padding:22px 26px;margin:0 auto 18px;}
+  #setupArea{max-width:760px;}
+  label.t{display:block;font-weight:700;margin:12px 0 6px;color:#93c5fd;}
+  select{width:100%;padding:9px 12px;font-size:16px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:var(--text);margin-bottom:6px;}
+  .two{display:flex;gap:12px;}.two>div{flex:1;}
+  .chk{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px;cursor:pointer;}
+  button{cursor:pointer;border:none;font-family:inherit;}
+  .btn-main{background:var(--primary);color:#fff;font-size:18px;font-weight:700;padding:13px 32px;border-radius:12px;}
+  .btn-main:hover{background:var(--dark);}
+  .btn-sec{background:#334155;color:var(--text);font-size:15px;padding:10px 16px;border-radius:10px;}
+  .btn-sec:hover{background:#475569;}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px;}
+  .tip{font-size:14px;color:var(--muted);line-height:1.6;margin-top:10px;}
+  #status{text-align:center;color:var(--muted);font-size:14px;margin-top:8px;}
+  #gameArea{display:none;}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start;}
+  .stage{position:relative;aspect-ratio:16/9;background:#020617;border-radius:14px;overflow:hidden;}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;}
+  .stage video{transform:scaleX(-1);object-fit:cover;opacity:.55;}
+  .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#cbd5e1;z-index:2;pointer-events:none;}
+  #endOverlay{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:rgba(2,6,23,.82);text-align:center;}
+  #endOverlay h2{margin:0;font-size:44px;}
+  .side{background:#1e293b;border-radius:14px;padding:14px;}
+  .side h3{margin:0 0 8px;font-size:15px;color:#93c5fd;}
+  #dbg{margin:0;font:13px/1.55 Consolas,monospace;white-space:pre-wrap;color:#e2e8f0;}
+  @media (max-width:980px){.layout{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🥋 Chiến đấu người que - góc nhìn thứ nhất</h1>
+
+  <div class="card" id="setupArea">
+    <label class="t">Webcam</label>
+    <select id="camSelect"><option value="auto">Tự động (ưu tiên webcam rời)</option></select>
+    <button class="btn-sec" id="camPermBtn" type="button">🔍 Tìm / cấp quyền webcam</button>
+
+    <div class="two">
+      <div><label class="t">Độ nhạy đòn đánh</label>
+        <select id="sensSelect"><option value="1">1 - Rất thấp</option><option value="2">2 - Thấp</option><option value="3" selected>3 - Vừa</option><option value="4">4 - Cao</option><option value="5">5 - Rất cao</option></select></div>
+      <div><label class="t">Tốc độ ra đòn của đối thủ</label>
+        <select id="windSelect"><option value="0.95">Chậm (dễ đỡ)</option><option value="0.65" selected>Vừa</option><option value="0.42">Nhanh</option></select></div>
+    </div>
+    <label class="t">Đối thủ</label>
+    <select id="atkSelect"><option value="1" selected>Đánh trả</option><option value="0">Chỉ đứng yên (tập đấm, thử nhận diện)</option></select>
+
+    <div class="tip">
+      <b>Cách đứng:</b> cách webcam 1,5-3 m, thấy được <b>đầu và hai vai</b> (thấy cả người càng tốt). Đứng thẳng vài giây đầu để máy làm quen.<br>
+      <b>Thủ:</b> người que luôn nhắm vào 2 điểm trên người bạn: <b>ĐẦU</b> và <b>NGỰC</b> (hai vòng tròn nét đứt). Khi có vòng đỏ thu nhỏ, hãy đưa <b>cẳng tay / bàn tay</b> che đúng điểm bị nhắm trước khi đòn chạm. Che được thì vòng chuyển xanh = ĐỠ.<br>
+      <b>Đánh:</b> đấm nhanh về phía màn hình (hoặc vung nhanh) vào điểm <b>ĐẦU</b> hoặc <b>NGỰC</b> của người que. Điểm nào đang được người que che tay thì bị chặn, hãy đánh vào điểm còn hở.
+    </div>
+    <div class="row"><button class="btn-main" id="startBtn">🚀 Bắt đầu</button></div>
+    <div id="status">Đang tải mô hình nhận diện...</div>
+  </div>
+
+  <div class="card" id="gameArea">
+    <div class="layout">
+      <div>
+        <div class="stage" id="stage">
+          <video id="camVideo" autoplay playsinline muted></video>
+          <canvas id="cv"></canvas>
+          <div class="msg" id="camMsg">Đang bật webcam...</div>
+          <div id="endOverlay"><h2 id="endTitle">THUA RỒI</h2><div id="endMsg"></div><button class="btn-main" id="againBtn">Chơi lại</button></div>
+        </div>
+        <div class="row">
+          <button class="btn-sec" id="pauseBtn">⏸ Tạm dừng</button>
+          <button class="btn-sec" id="recalBtn">🎯 Hiệu chỉnh lại</button>
+          <button class="btn-sec" id="quitBtn">⏹ Thoát</button>
+        </div>
+      </div>
+      <div class="side">
+        <h3>Hiển thị</h3>
+        <label class="chk"><input type="checkbox" id="showCam" checked> Hiện hình webcam</label>
+        <label class="chk"><input type="checkbox" id="showLabels" checked> Hiện tên khớp + tốc độ</label>
+        <h3 style="margin-top:12px;">Nhận diện trực tiếp</h3>
+        <pre id="dbg"></pre>
+        <div class="tip">Vòng tròn nét đứt trên người bạn là 2 điểm bị nhắm. Xanh = đang được che. Hình bạn lật gương như soi gương.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="fighting-person.js"></script>
+</body>
+</html>

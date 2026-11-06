@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIGHT – Fushigidane tấn công</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0b12; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { position: fixed; inset: 0; }
+  #cam { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #stage, #fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #fx { pointer-events: none; }
+
+  /* Sprite Pokémon (ảnh động lấy từ PokeAPI), nằm giữa lớp video và lớp hiệu ứng */
+  #mon { position: absolute; left: 0; top: 0; display: none; pointer-events: none;
+    image-rendering: pixelated; will-change: transform, height;
+    filter: drop-shadow(0 10px 14px rgba(0,0,0,.55)); }
+
+  #hud { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 22px; align-items: center;
+    padding: 12px 20px; background: linear-gradient(#000a, #0000); pointer-events: none; flex-wrap: wrap; }
+  #hud .stat { font-size: 13px; letter-spacing: .08em; opacity: .9; }
+  #hud .stat b { display: block; font-size: 26px; letter-spacing: 0; }
+  #hud .stat b.small { font-size: 16px; line-height: 26px; }
+  #lives { margin-left: auto; font-size: 28px; color: #ff4d5e; letter-spacing: 4px; }
+  #lives .lost { color: #ffffff40; }
+
+  #warn { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); background: #000c;
+    border: 1px solid #ffffff40; padding: 14px 22px; border-radius: 12px; font-size: 18px; text-align: center; }
+
+  #menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #000b; backdrop-filter: blur(4px); overflow: auto; }
+  #menu .card { width: min(640px, 100%); max-height: 100%; padding: 22px 24px; text-align: center; }
+  #menu h1 { font-size: 48px; margin: 0 0 4px; letter-spacing: .12em; }
+  #menu .res { font-size: 20px; margin: 8px 0; }
+  .grp { margin: 12px 0 0; text-align: left; }
+  .lbl { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; margin: 0 0 6px 2px; }
+  .row { display: flex; gap: 8px; }
+  .row.disabled { opacity: .45; }
+  .opt { flex: 1; border: 2px solid #ffffff30; background: #ffffff10; color: #fff; border-radius: 12px;
+    padding: 8px 6px; cursor: pointer; font-size: 15px; font-weight: 700; line-height: 1.25; }
+  .opt small { display: block; font-weight: 400; font-size: 11px; opacity: .8; margin-top: 3px; }
+  .opt img { display: block; margin: 0 auto 2px; width: 56px; height: 56px; image-rendering: pixelated; }
+  .opt.active { border-color: #7be36f; background: #2a8f3e55; }
+  #menu ul { text-align: left; margin: 14px auto 0; padding-left: 20px; line-height: 1.5; font-size: 13px; opacity: .9; }
+
+  #btn { margin-top: 14px; font-size: 20px; padding: 12px 36px; border: 0; border-radius: 999px;
+    background: #ff4d5e; color: #fff; font-weight: 700; cursor: pointer; }
+  #btn:disabled { opacity: .5; cursor: wait; }
+  #status { min-height: 1.4em; margin-top: 10px; font-size: 14px; color: #ffd166; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <video id="cam" playsinline muted></video>
+  <canvas id="stage"></canvas>
+  <img id="mon" alt="Pokémon">
+  <canvas id="fx"></canvas>
+
+  <div id="hud">
+    <div class="stat">ĐIỂM<b id="score">0</b></div>
+    <div class="stat">COMBO<b id="combo">0</b></div>
+    <div class="stat">ĐẤM<b id="punches">0</b></div>
+    <div class="stat">ĐỠ<b id="blocks">0</b></div>
+    <div class="stat">NỤ HOA<b id="weak">0</b></div>
+    <div class="stat">CẤP<b id="level">1</b></div>
+    <div class="stat">ĐỐI THỦ<b class="small" id="foeName">–</b></div>
+    <div class="stat">ĐÒN<b class="small" id="modeName">–</b></div>
+    <div id="lives"></div>
+  </div>
+
+  <div id="warn" hidden>Đưa <b>khuỷu tay → bàn tay</b> vào khung hình webcam</div>
+
+  <div id="menu">
+    <div class="card">
+      <h1 id="title">FIGHT</h1>
+      <div class="res" id="result" hidden></div>
+
+      <div class="grp">
+        <div class="lbl">Đòn tấn công</div>
+        <div class="row" data-group="mode">
+          <button class="opt" data-val="vine">🌿 Roi mây<small>Đầu roi là điểm đỏ</small></button>
+          <button class="opt" data-val="leaf">🍃 Razor Leaf<small>Lá xoay bay tới tấp</small></button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <div class="lbl">Đối thủ (số dây / lá cùng lúc)</div>
+        <div class="row" data-group="species">
+          <button class="opt" data-val="1"><img alt="" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png">Fushigidane<small>1 dây / 1 lá</small></button>
+          <button class="opt" data-val="2"><img alt="" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/2.png">Fushigisou<small>2 dây / 2 lá</small></button>
+          <button class="opt" data-val="3"><img alt="" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/3.png">Fushigibana<small>4 dây / 4 lá</small></button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <div class="lbl">Kiểu đấu</div>
+        <div class="row" data-group="evolve">
+          <button class="opt" data-val="true">⬆ Tiến hoá dần<small>Bắt đầu từ con đã chọn, lên cấp thì tiến hoá</small></button>
+          <button class="opt" data-val="false">🔒 Chỉ đấu con đã chọn<small>Không tiến hoá</small></button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <div class="lbl">Tốc độ đòn</div>
+        <div class="row" data-group="speed">
+          <button class="opt" data-val="slow">Chậm</button>
+          <button class="opt" data-val="normal">Vừa</button>
+          <button class="opt" data-val="fast">Nhanh</button>
+          <button class="opt" data-val="insane">Siêu nhanh</button>
+        </div>
+      </div>
+
+      <ul>
+        <li>Đứng cách webcam khoảng 1 m, để webcam thấy rõ <b>khuỷu tay → bàn tay</b>.</li>
+        <li><b>ĐẤM nhanh</b> (nắm tay / khuỷu) vào điểm đỏ hoặc chiếc lá → ghi điểm. Chạm bằng cẳng tay hoặc chạm chậm → <b>ĐỠ</b>.</li>
+        <li>Đấm vào <b>nụ hoa</b> (điểm vàng trên lưng nó): +10, các cú sau cộng dần 11, 12…, mỗi 10 cú thưởng thêm.</li>
+        <li>Để đòn chạm đầu/ngực → mất 1 tim (và mất chuỗi nụ hoa).</li>
+      </ul>
+      <button id="btn">Bắt đầu</button>
+      <div id="status"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Logic game nằm ở fighting-test.js (cùng thư mục). Chạy qua http://localhost hoặc https. -->
+<script type="module" src="./fighting-test.js"></script>
+</body>
+</html>
