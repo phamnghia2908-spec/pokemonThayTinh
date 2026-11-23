@@ -433,7 +433,11 @@
     clearAttacks() { this.attacks = []; this.ansSpawned = false; }
     ansDone() { return this.ansSpawned && !this.attacks.some(a => a.ans != null); }
     ansTarget(i, S, head, chest) {
-      return { x: (head.x + chest.x) / 2 + (i - 1.5) * S * 0.95, y: (head.y + chest.y) / 2 + (i % 2 ? -1 : 1) * S * 0.18 };
+      const L = this.lane.L, pad = S * 0.35;
+      const gap = Math.min(S * 0.95, (L.w - 2 * pad) / 3);   // co khoảng cách cho vừa làn
+      let cx = (head.x + chest.x) / 2;
+      cx = clamp(cx, L.x + pad + 1.5 * gap, L.x + L.w - pad - 1.5 * gap); // dịch cả cụm vào trong làn
+      return { x: cx + (i - 1.5) * gap, y: (head.y + chest.y) / 2 + (i % 2 ? -1 : 1) * S * 0.18 };
     }
     placeAttack(b, S, head, chest) {
       if (b.kind === "beam") { const r = this.rootPos(b.slot); b.sx = r.x; b.sy = r.y; }

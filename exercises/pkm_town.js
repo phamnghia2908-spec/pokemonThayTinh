@@ -25,7 +25,7 @@
   /* ===================== HỒ SƠ (EXP, danh vọng, tên) ===================== */
   function refreshProfile() {
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
-    set('display-name', (localStorage.getItem('trainerName') || 'Trainer').toUpperCase());
+    set('display-name', localStorage.getItem('trainerName') || 'Trainer');
     set('display-class', 'Lớp ' + (localStorage.getItem('trainerClass') || '0'));
     set('display-exp', localStorage.getItem('pkm_global_exp') || '0');
     set('display-dv', localStorage.getItem('pkm_global_dv') || '0');
@@ -102,8 +102,11 @@
   };
   const dlgStation = id => openDlg(STATIONS[id]);
 
-  const dlgMap = () => openDlg({ icon: '🗺️', name: 'World Map', en: 'Do you want to enter the World Map?', vn: 'Bạn có muốn vào Bản Đồ Thế Giới không?',
-    choices: [{ en: "Yes, let's go!", vn: 'Có, vào ngay', href: 'pkm_map.html', cls: 'confirm' }, stay('Không, ở lại thị trấn')] });
+  // Bản đồ thế giới: hỏi mỗi lần — bản 3D mới hay bản 2D cũ
+  const dlgMap = () => openDlg({ icon: '🗺️', name: 'Bản đồ thế giới', en: 'Which World Map do you want to play?', vn: 'Bạn muốn vào bản đồ nào?',
+    choices: [{ en: 'A. 3D World Map', vn: 'Bản đồ 3D — đi lại, bắt Pokémon, gặp bạn bè', href: '3d-map.html', cls: 'confirm' },
+      { en: 'B. Classic 2D Map', vn: 'Bản đồ 2D như cũ — nhẹ, hợp máy yếu', href: 'pkm_map.html' },
+      stay('Không, ở lại thị trấn')] });
   const dlgDoor = () => openDlg({ icon: '🚪', name: 'Cổng Ra', en: 'Do you want to see your results, or exit the game?', vn: 'Bạn muốn xem kết quả, hay thoát trò chơi?',
     choices: [{ en: 'A. See Results', vn: 'Xem kết quả', href: 'pkm_results.html', cls: 'confirm' },
       { en: 'B. Exit Game', vn: 'Thoát trò chơi', cls: 'danger', fn: () => { closeDlg(); if (window.__pkmGoExit) window.__pkmGoExit(); else location.href = '../index.html'; } }] });
@@ -173,7 +176,8 @@
       else place(frontOf('#scene-town .fountain', 2.5));
     } else {
       const g = $('#scene-' + to + ' .gate'), r = stage.getBoundingClientRect(), b = g.getBoundingClientRect();
-      place({ x: ((b.left + b.right) / 2 - r.left) / unit, y: (b.top - r.top) / unit - 2 });
+      const tg = g.querySelector('.tag'), top = Math.min(b.top, tg ? tg.getBoundingClientRect().top : b.top);   // đứng trên biển "Ra thị trấn"
+      place({ x: ((b.left + b.right) / 2 - r.left) / unit, y: (top - r.top) / unit - 1.5 });
     }
   }
   function go(name) {

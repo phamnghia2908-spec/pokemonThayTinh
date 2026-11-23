@@ -780,6 +780,18 @@ async function transcribeViaServer(blob) {
  * Trả về chuỗi chữ ("" = không nghe rõ), hoặc null nếu cả hai cách đều hỏng.
  * Giữ nguyên chữ ký transcribeAudio(blob) nên các file gọi cũ không cần sửa.
  */
+/**
+ * Chấm phần NÓI bằng CẢ HAI cách cùng lúc: server Whisper + nhận dạng của trình duyệt.
+ * Trả về { server, browser } — mỗi bên: chuỗi chữ ("" = không nghe rõ) hoặc null (bên đó lỗi/không hỗ trợ).
+ * Bên gọi tự so khớp từng bên: bên nào đúng cũng được tính đúng.
+ */
+export async function transcribeBoth(blob) {
+  const browserP = browserSttByBlob.get(blob) || Promise.resolve(null);
+  const capped = Promise.race([browserP, new Promise((r) => setTimeout(() => r(null), 3000))]);
+  const [server, browser] = await Promise.all([transcribeViaServer(blob), capped]);
+  return { server, browser };
+}
+
 export async function transcribeAudio(blob) {
   const serverText = await transcribeViaServer(blob);
   if (serverText !== null) return serverText;

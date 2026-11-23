@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Sprite Test – Đồng cỏ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1a2e; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: fixed; z-index: 10; pointer-events: none; }
+  .hud * { pointer-events: auto; }
+  #stats { top: 10px; left: 10px; background: rgba(11,26,46,.78); border-radius: 12px; padding: 8px 12px; font-size: 12px; line-height: 1.5; min-width: 190px; }
+  #stats b { color: #ffcb05; }
+  #fps { font-size: 20px; font-weight: 900; }
+  #right { top: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #mini { width: 170px; height: 170px; border-radius: 14px; border: 2px solid rgba(255,203,5,.6); background: rgba(11,26,46,.8); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 300px; }
+  button { font: inherit; font-size: 13px; font-weight: 800; border: 0; border-radius: 12px; padding: 0 12px; height: 40px; background: rgba(11,26,46,.85); color: #fff; cursor: pointer; }
+  button.on { background: #ffcb05; color: #3a2a00; }
+  #log { bottom: 10px; left: 10px; max-height: 38vh; overflow: auto; background: rgba(11,26,46,.78); border-radius: 12px; padding: 8px 10px; font-size: 11px; line-height: 1.45; width: 330px; max-width: calc(100vw - 20px); }
+  #log .ok { color: #7ff0a8; } #log .warn { color: #ffd27a; } #log .err { color: #ff9b8f; }
+  #banner { bottom: 16px; left: 50%; transform: translateX(-50%); display: none; text-align: center; background: rgba(11,26,46,.88); border: 2px solid #ffcb05; border-radius: 18px; padding: 14px 22px; }
+  #banner .t { font-size: 22px; font-weight: 900; color: #ffcb05; }
+  #banner .s { font-size: 13px; margin: 6px 0 10px; color: #dfe8f7; }
+  #fatal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0b1a2e; z-index: 99; font-size: 15px; line-height: 1.6; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 50; background: #0b1a2e; font-size: 16px; font-weight: 800; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="loading">Đang tải 3D + sprite…</div>
+<div id="fatal"></div>
+
+<div id="stats" class="hud">
+  <div id="fps">-- FPS</div>
+  <div>Sprite: <b id="sCount">0</b> · Draw calls: <b id="sCalls">0</b></div>
+  <div>Tam giác: <b id="sTris">0</b> · PixelRatio: <b id="sPR">1</b></div>
+  <div>GIF tải xong: <b id="sGif">0</b> · lỗi: <b id="sErr">0</b></div>
+  <div>Tách GIF tổng: <b id="sMs">0</b> ms</div>
+  <div style="color:#c9d6ee">Chạm/bấm mặt đất để đi. Đi vào vòng vàng = gặp quái.</div>
+</div>
+
+<div id="right" class="hud">
+  <canvas id="mini" width="170" height="170"></canvas>
+  <div class="btns">
+    <button id="bHigh">Góc cao</button>
+    <button id="bQual">Chất lượng: Cao</button>
+    <button id="bAdd">+12 con</button>
+    <button id="bToday" class="on">Về bài hôm nay</button>
+    <button id="bLog">Ẩn log</button>
+  </div>
+</div>
+
+<div id="log" class="hud"></div>
+
+<div id="banner" class="hud">
+  <div class="t" id="bnT">Gặp quái!</div>
+  <div class="s">Bản test: camera xoay để quái ở trên, Pokémon mình ở dưới.<br>(Chưa có trận đấu thật)</div>
+  <button id="bExit" class="on">Thoát</button>
+</div>
+
+<script>
+  // Báo lỗi nếu CDN/module không tải được (máy cũ không hỗ trợ importmap, mạng chặn CDN…)
+  window.__t3dStarted = false;
+  setTimeout(() => {
+    if (!window.__t3dStarted) {
+      const f = document.getElementById('fatal');
+      f.style.display = 'flex';
+      f.innerHTML = 'Không khởi động được 3D.<br>Có thể trình duyệt quá cũ (không hỗ trợ ES module / importmap) hoặc mạng chặn cdn.jsdelivr.net.';
+    }
+  }, 15000);
+</script>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { parseGIF, decompressFrames } from 'https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm';
+
+window.__t3dStarted = true;
+
+// ═════════════════════════════════════════════════════════════
+// 0. TIỆN ÍCH + LOG
+// ═════════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+// roundRect cho trình duyệt cũ (Safari < 16, Chrome < 99)
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+  };
+}
+const logEl = $('log');
+function log(msg, cls = '') {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  logEl.prepend(d);
+}
+const rand = (a, b) => a + Math.random() * (b - a);
+const STATS = { gifOk: 0, gifErr: 0, decodeMs: 0 };
+
+// Nguồn sprite: bộ GIF Showdown nằm trong repo PokeAPI (gọi theo ID, có CORS *)
+const SPR_FRONT = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/${id}.gif`;
+const SPR_BACK  = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/back/${id}.gif`;
+const SPR_ART   = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+
+// ═════════════════════════════════════════════════════════════
+// 1. RENDERER / SCENE / CAMERA
+// ═════════════════════════════════════════════════════════════
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+let quality = 'high';
+function applyPixelRatio() {
+  const pr = quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  renderer.setPixelRatio(pr);
+  $('sPR').textContent = pr.toFixed(2);
+}
+applyPixelRatio();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#bfe3f5');
+scene.fog = new THREE.Fog('#bfe3f5', 38, 75);
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
+const CAM = {
+  target: new THREE.Vector3(),
+  yaw: Math.PI / 4,        // xoay chéo 45° kiểu MU
+  yawGoal: Math.PI / 4,
+  pitch: THREE.MathUtils.degToRad(52),
+  dist: 24, distGoal: 24,
+  NORMAL: 24, HIGH: 38, BATTLE: 15,
+};
+function updateCamera(dt) {
+  const k = 1 - Math.exp(-dt * 4);
+  // xoay yaw theo đường ngắn nhất
+  let dy = CAM.yawGoal - CAM.yaw;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  CAM.yaw += dy * k;
+  CAM.dist += (CAM.distGoal - CAM.dist) * k;
+  const cp = Math.cos(CAM.pitch), sp = Math.sin(CAM.pitch);
+  camera.position.set(
+    CAM.target.x + Math.sin(CAM.yaw) * cp * CAM.dist,
+    CAM.target.y + sp * CAM.dist,
+    CAM.target.z + Math.cos(CAM.yaw) * cp * CAM.dist
+  );
+  camera.lookAt(CAM.target);
+}
+// Vector "đi ra xa camera" và "sang phải màn hình" trên mặt đất (dùng để chọn ảnh trước/sau + lật)
+function camGroundAxes() {
+  const fwd = new THREE.Vector3(-Math.sin(CAM.yaw), 0, -Math.cos(CAM.yaw));
+  const right = new THREE.Vector3(Math.cos(CAM.yaw), 0, -Math.sin(CAM.yaw));
+  return { fwd, right };
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+scene.add(new THREE.HemisphereLight('#ffffff', '#5a8a3a', 1.6));
+const sun = new THREE.DirectionalLight('#fff4dd', 1.6);
+sun.position.set(10, 20, 6);
+scene.add(sun);
+
+// ═════════════════════════════════════════════════════════════
+// 2. THẾ GIỚI: mặt đất ô vuông (nhìn chéo thành ô thoi), đường đất, hồ, cây, đá
+// ═════════════════════════════════════════════════════════════
+const WORLD = 80;              // 80 x 80 đơn vị
+const POND = { x: -14, z: -10, r: 5.5 };
+
+function makeGroundTexture() {
+  const S = 1024, tiles = 40, ts = S / tiles;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  for (let i = 0; i < tiles; i++) for (let j = 0; j < tiles; j++) {
+    const v = ((i + j) % 2 ? 0 : 8) + Math.random() * 6;
+    g.fillStyle = `rgb(${108 + v},${184 + v},${84 + v * 0.6})`;
+    g.fillRect(i * ts, j * ts, ts, ts);
+  }
+  // đường đất cong
+  const toPx = x => (x / WORLD + 0.5) * S;
+  g.lineCap = 'round';
+  const path = () => {
+    g.beginPath();
+    g.moveTo(toPx(-40), toPx(30));
+    g.bezierCurveTo(toPx(-15), toPx(18), toPx(-5), toPx(5), toPx(5), toPx(0));
+    g.bezierCurveTo(toPx(15), toPx(-5), toPx(22), toPx(-20), toPx(40), toPx(-32));
+  };
+  g.strokeStyle = '#c9a96e'; g.lineWidth = ts * 2.6; path(); g.stroke();
+  g.strokeStyle = '#dcc18d'; g.lineWidth = ts * 1.9; path(); g.stroke();
+  // viền hồ (bùn) — mặt nước là mesh riêng
+  g.fillStyle = '#5c9e4a';
+  g.beginPath(); g.ellipse(toPx(POND.x), toPx(POND.z), (POND.r + 1) / WORLD * S, (POND.r + 1) / WORLD * S, 0, 0, Math.PI * 2); g.fill();
+  // lưới ô mờ
+  g.strokeStyle = 'rgba(40,90,40,0.18)'; g.lineWidth = 1;
+  for (let i = 0; i <= tiles; i++) {
+    g.beginPath(); g.moveTo(i * ts, 0); g.lineTo(i * ts, S); g.stroke();
+    g.beginPath(); g.moveTo(0, i * ts); g.lineTo(S, i * ts); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(WORLD, WORLD),
+  new THREE.MeshLambertMaterial({ map: makeGroundTexture() })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+// nền ngoài biên cho khỏi hụt
+const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: '#5fae4b' }));
+outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02;
+scene.add(outer);
+
+// hồ nước
+const pond = new THREE.Mesh(new THREE.CircleGeometry(POND.r, 40), new THREE.MeshLambertMaterial({ color: '#4fb0e0', emissive: '#1d5f8a', emissiveIntensity: 0.25 }));
+pond.rotation.x = -Math.PI / 2; pond.position.set(POND.x, 0.03, POND.z);
+scene.add(pond);
+const pondHi = new THREE.Mesh(new THREE.RingGeometry(POND.r * 0.55, POND.r * 0.62, 40, 1, 0.6, 1.4), new THREE.MeshBasicMaterial({ color: '#d8f3ff', transparent: true, opacity: 0.5 }));
+pondHi.rotation.x = -Math.PI / 2; pondHi.position.set(POND.x, 0.04, POND.z);
+scene.add(pondHi);
+
+// Khu vực bài học (12 khu đầu, đặt quanh đồng cỏ)
+const ZONES = [
+  { x: 6, z: 2 }, { x: -6, z: 8 }, { x: -2, z: -4 }, { x: 12, z: -8 },
+  { x: -14, z: 2 }, { x: 2, z: 14 }, { x: 16, z: 8 }, { x: -8, z: -16 },
+  { x: 8, z: -18 }, { x: -20, z: 14 }, { x: 22, z: -2 }, { x: -10, z: -6 },
+];
+
+// Cây: InstancedMesh (thân + 2 tầng tán) — chỉ vài draw call cho cả rừng
+function farFromZones(x, z, d) {
+  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) return false;
+  return ZONES.every(zn => Math.hypot(x - zn.x, z - zn.z) > d);
+}
+const treePos = [];
+for (let tries = 0; treePos.length < 90 && tries < 3000; tries++) {
+  const x = rand(-38, 38), z = rand(-38, 38);
+  if (farFromZones(x, z, 5) && Math.hypot(x - ZONES[0].x + 5, z - ZONES[0].z - 5) > 6) treePos.push({ x, z, s: rand(0.7, 1.25) });
+}
+const flat = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.24, 1.2, 6), flat('#8a5a35'), treePos.length);
+const crownA = new THREE.InstancedMesh(new THREE.ConeGeometry(1.2, 1.8, 7), flat('#ffffff'), treePos.length);
+const crownB = new THREE.InstancedMesh(new THREE.ConeGeometry(0.9, 1.5, 7), flat('#ffffff'), treePos.length);
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+const greens = ['#2f7d3b', '#3a9147', '#47a352', '#2a6f34'].map(c => new THREE.Color(c));
+treePos.forEach((t, i) => {
+  q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI);
+  sc.set(t.s, t.s, t.s);
+  m4.compose(pv.set(t.x, 0.6 * t.s, t.z), q, sc); trunk.setMatrixAt(i, m4);
+  m4.compose(pv.set(t.x, 1.9 * t.s, t.z), q, sc); crownA.setMatrixAt(i, m4);
+  m4.compose(pv.set(t.x, 2.8 * t.s, t.z), q, sc); crownB.setMatrixAt(i, m4);
+  crownA.setColorAt(i, greens[i % 4]);
+  crownB.setColorAt(i, greens[(i + 1) % 4]);
+});
+scene.add(trunk, crownA, crownB);
+
+// Đá
+const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), flat('#a7b0b8'), 30);
+for (let i = 0; i < 30; i++) {
+  const s = rand(0.5, 1.3);
+  m4.compose(pv.set(rand(-36, 36), 0.15 * s, rand(-36, 36)), q.setFromEuler(new THREE.Euler(rand(0, 3), rand(0, 3), 0)), sc.set(s, s * 0.6, s));
+  rocks.setMatrixAt(i, m4);
+}
+scene.add(rocks);
+
+// Cỏ lơ thơ (chỉ bật ở chất lượng cao)
+const TUFTS = 700;
+const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.08, 0.45, 3), flat('#4f9e3e'), TUFTS);
+for (let i = 0; i < TUFTS; i++) {
+  m4.compose(pv.set(rand(-38, 38), 0.2, rand(-38, 38)), q.identity(), sc.set(1, rand(0.6, 1.4), 1));
+  tufts.setMatrixAt(i, m4);
+}
+scene.add(tufts);
+
+// ═════════════════════════════════════════════════════════════
+// 3. GIF → SPRITE SHEET (atlas) — tách 1 lần, dùng chung giữa các con cùng ID
+// ═════════════════════════════════════════════════════════════
+const atlasCache = new Map();
+const MAX_ATLAS = 2048;
+
+function loadAtlas(url) {
+  if (atlasCache.has(url)) return atlasCache.get(url);
+  const p = (async () => {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    const t0 = performance.now();
+    const gif = parseGIF(buf);
+    const frames = decompressFrames(gif, true);
+    if (!frames.length) throw new Error('GIF rỗng');
+    const W = gif.lsd.width, H = gif.lsd.height;
+
+    // Nếu nhiều frame quá thì bỏ bớt (step) để atlas không vượt 2048px (máy yếu)
+    let step = 1, n, cols, rows;
+    const fit = () => {
+      n = Math.ceil(frames.length / step);
+      cols = Math.ceil(Math.sqrt(n));
+      rows = Math.ceil(n / cols);
+      return cols * W <= MAX_ATLAS && rows * H <= MAX_ATLAS;
+    };
+    while (!fit()) step++;
+
+    const atlas = document.createElement('canvas');
+    atlas.width = cols * W; atlas.height = rows * H;
+    const actx = atlas.getContext('2d');
+    const comp = document.createElement('canvas');
+    comp.width = W; comp.height = H;
+    const cctx = comp.getContext('2d', { willReadFrequently: true });
+    const patch = document.createElement('canvas');
+    const pctx = patch.getContext('2d');
+
+    let prev = null, saved = null, k = 0;
+    let minX = W, minY = H, maxX = -1, maxY = -1;
+    const delays = [];
+    frames.forEach((f, i) => {
+      // xử lý disposal của frame trước (GIF Showdown dùng 1 và 2)
+      if (prev) {
+        if (prev.disposalType === 2) cctx.clearRect(prev.dims.left, prev.dims.top, prev.dims.width, prev.dims.height);
+        else if (prev.disposalType === 3 && saved) cctx.putImageData(saved, 0, 0);
+      }
+      if (f.disposalType === 3) saved = cctx.getImageData(0, 0, W, H);
+      patch.width = f.dims.width; patch.height = f.dims.height;
+      pctx.putImageData(new ImageData(f.patch, f.dims.width, f.dims.height), 0, 0);
+      cctx.drawImage(patch, f.dims.left, f.dims.top);   // drawImage giữ đúng alpha (putImageData thì không)
+
+      if (i % step === 0) {
+        const c = k % cols, r = Math.floor(k / cols);
+        actx.drawImage(comp, c * W, r * H);
+        delays.push((f.delay || 40) * step);
+        // khung bao chung của mọi frame → tìm "chân" để đặt sát mặt đất
+        const d = cctx.getImageData(0, 0, W, H).data;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (d[(y * W + x) * 4 + 3] > 40) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
+        }
+        k++;
+      }
+      prev = f;
+    });
+
+    const tex = new THREE.CanvasTexture(atlas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;      // giữ nét pixel-art khi phóng to
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const ms = performance.now() - t0;
+    STATS.decodeMs += ms;
+    if (maxY < 0) { minX = 0; minY = 0; maxX = W - 1; maxY = H - 1; }
+    return { tex, cols, rows, n: k, delays, W, H, bbox: { minX, minY, maxX, maxY }, ms, frames: frames.length, step };
+  })();
+  atlasCache.set(url, p);
+  return p;
+}
+
+function loadStatic(url) {
+  if (atlasCache.has(url)) return atlasCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    new THREE.TextureLoader().setCrossOrigin('anonymous').load(url, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const W = tex.image.width, H = tex.image.height;
+      resolve({ tex, cols: 1, rows: 1, n: 1, delays: [1000], W, H, bbox: { minX: 0, minY: 0, maxX: W - 1, maxY: H - 1 }, ms: 0, frames: 1, step: 1, isStatic: true });
+    }, undefined, reject);
+  });
+  atlasCache.set(url, p);
+  return p;
+}
+
+// ═════════════════════════════════════════════════════════════
+// 4. POKÉMON BILLBOARD
+// ═════════════════════════════════════════════════════════════
+const PX = 0.022;   // 1 pixel GIF = 0.022 đơn vị thế giới (GIF to → Pokémon to, giữ đúng tỉ lệ Showdown)
+
+const shadowTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+})();
+const shadowGeo = new THREE.PlaneGeometry(1, 1);
+const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
+
+const ringGeo = new THREE.RingGeometry(1.5, 1.68, 48);
+const allPkm = [];
+
+class PkmSprite {
+  constructor(id) {
+    this.id = id;
+    this.group = new THREE.Group();
+    this.mat = new THREE.SpriteMaterial({ color: '#ffffff', alphaTest: 0.5, transparent: false });
+    this.sprite = new THREE.Sprite(this.mat);
+    this.sprite.visible = false;
+    this.group.add(this.sprite);
+    this.shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.02;
+    this.group.add(this.shadow);
+    this.front = null; this.back = null;
+    this.view = 'front'; this.flip = false;
+    this.frame = 0; this.t = 0; this.animSpeed = 1;
+    this.height = 1;
+    this.bob = 0;               // dùng cho ảnh tĩnh dự phòng
+    allPkm.push(this);
+  }
+  async load() {
+    try {
+      this.front = await loadAtlas(SPR_FRONT(this.id));
+      STATS.gifOk++;
+      const a = this.front;
+      log(`#${this.id} trước: ${a.frames} frame${a.step > 1 ? ` (lấy 1/${a.step})` : ''}, ${a.W}×${a.H}, tách ${a.ms.toFixed(0)}ms`, 'ok');
+    } catch (e) {
+      STATS.gifErr++;
+      log(`#${this.id} GIF lỗi (${e.message}) → dùng ảnh tĩnh`, 'warn');
+      try { this.front = await loadStatic(SPR_ART(this.id)); }
+      catch (e2) { log(`#${this.id} ảnh tĩnh cũng lỗi`, 'err'); return; }
+    }
+    this.applyAtlas();
+    this.sprite.visible = true;
+  }
+  async ensureBack() {
+    if (this.back || this._backLoading) return;
+    this._backLoading = true;
+    try { this.back = await loadAtlas(SPR_BACK(this.id)); STATS.gifOk++; }
+    catch (e) { STATS.gifErr++; this.back = this.front; log(`#${this.id} không có ảnh sau lưng → dùng ảnh trước`, 'warn'); }
+    if (this.view === 'back') this.applyAtlas();   // ảnh sau lưng về muộn → áp ngay
+  }
+  cur() { return (this.view === 'back' && this.back) ? this.back : this.front; }
+  applyAtlas() {
+    const a = this.cur(); if (!a) return;
+    // Mỗi con giữ 1 bản clone texture cho mỗi atlas (clone dùng chung ảnh gốc trên GPU,
+    // chỉ khác offset/repeat) → đổi trước/sau lưng không tạo texture mới liên tục.
+    if (!this._maps) this._maps = new Map();
+    let map = this._maps.get(a);
+    if (!map) { map = a.tex.clone(); map.needsUpdate = true; this._maps.set(a, map); }
+    if (this.mat.map !== map) {
+      this.mat.map = map;
+      this.mat.needsUpdate = true;
+      this.frame = 0; this.t = 0;
+    }
+    const w = a.W * PX, h = a.H * PX;
+    this.sprite.scale.set(w, h, 1);
+    // neo "chân" (đáy khung bao) xuống mặt đất
+    this.sprite.center.set(0.5, (a.H - 1 - a.bbox.maxY) / a.H);
+    this.height = (a.bbox.maxY - a.bbox.minY) * PX;
+    const bw = Math.max(0.6, (a.bbox.maxX - a.bbox.minX) * PX);
+    this.shadow.scale.set(bw * 1.1, bw * 0.55, 1);
+    this.setFrameUV();
+  }
+  setView(view, flip) {
+    if (view === 'back') this.ensureBack();
+    const changed = view !== this.view || flip !== this.flip;
+    this.view = view; this.flip = flip;
+    if (changed) this.applyAtlas();
+  }
+  setFrameUV() {
+    const a = this.cur(); const m = this.mat.map; if (!a || !m) return;
+    const c = this.frame % a.cols, r = Math.floor(this.frame / a.cols);
+    const fw = 1 / a.cols, fh = 1 / a.rows;
+    m.repeat.set(this.flip ? -fw : fw, fh);
+    m.offset.set(this.flip ? (c + 1) * fw : c * fw, 1 - (r + 1) * fh);
+  }
+  update(dt, visible) {
+    const a = this.cur(); if (!a || !this.sprite.visible) return;
+    if (a.isStatic) {           // ảnh tĩnh: nhún thở bằng code
+      this.bob += dt * 3;
+      this.sprite.scale.y = a.H * PX * (1 + Math.sin(this.bob) * 0.03);
+      return;
+    }
+    if (!visible) return;       // ngoài khung nhìn: không chạy frame cho nhẹ
+    this.t += dt * 1000 * this.animSpeed;
+    let changed = false;
+    while (this.t >= a.delays[this.frame]) {
+      this.t -= a.delays[this.frame];
+      this.frame = (this.frame + 1) % a.n;
+      changed = true;
+    }
+    if (changed) this.setFrameUV();
+  }
+}
+
+// Chọn ảnh trước/sau + lật theo hướng đi so với camera.
+// Ảnh Showdown: mặt trước quay sang TRÁI, ảnh sau lưng quay sang PHẢI.
+function faceByVelocity(p, vx, vz) {
+  if (Math.abs(vx) + Math.abs(vz) < 1e-4) return;
+  const { fwd, right } = camGroundAxes();
+  const away = vx * fwd.x + vz * fwd.z;
+  const side = vx * right.x + vz * right.z;
+  if (away > 0.35 * Math.hypot(vx, vz)) p.setView('back', side < 0);
+  else p.setView('front', side > 0);
+}
+
+// ═════════════════════════════════════════════════════════════
+// 5. NHÃN TRÊN ĐẦU (Bài hôm nay / Chưa làm / Đã làm)
+// ═════════════════════════════════════════════════════════════
+const TAG = {
+  today: { bg: '#ffcb05', fg: '#4a3500', text: 'Bài hôm nay' },
+  todo:  { bg: '#ffffff', fg: '#24406b', text: 'Chưa làm' },
+  done:  { bg: '#23804a', fg: '#ffffff', text: 'Đã làm' },
+};
+function makeTag(status, lessonLabel, extra) {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 120;
+  const g = cv.getContext('2d');
+  const t = TAG[status];
+  g.font = '800 30px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.65)'; g.fillStyle = '#ffffff';
+  g.strokeText(lessonLabel + (extra ? '  ' + extra : ''), 160, 28);
+  g.fillText(lessonLabel + (extra ? '  ' + extra : ''), 160, 28);
+  g.font = '900 32px system-ui, sans-serif';
+  const w = g.measureText(t.text).width + 40;
+  g.fillStyle = t.bg;
+  g.beginPath(); g.roundRect(160 - w / 2, 58, w, 50, 25); g.fill();
+  g.fillStyle = t.fg; g.fillText(t.text, 160, 84);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(2.4, 0.9, 1);
+  s.center.set(0.5, 0);
+  s.renderOrder = 10;
+  return s;
+}
+
+// ═════════════════════════════════════════════════════════════
+// 6. QUÁI HOANG (mỗi con 1 bài, đi lang thang trong khu của nó)
+// ═════════════════════════════════════════════════════════════
+const LESSONS = [
+  { id: 19,  st: 'today', act: 'wander' }, { id: 1,   st: 'done', act: 'sleep' },
+  { id: 4,   st: 'done', act: 'wander' },  { id: 7,   st: 'done', act: 'wander' },
+  { id: 54,  st: 'todo', act: 'drink' },   { id: 16,  st: 'todo', act: 'wander' },
+  { id: 39,  st: 'todo', act: 'sleep' },   { id: 133, st: 'todo', act: 'wander' },
+  { id: 52,  st: 'todo', act: 'wander' },  { id: 63,  st: 'todo', act: 'sleep' },
+  { id: 6,   st: 'todo', act: 'wander' },  { id: 143, st: 'todo', act: 'sleep' },
+];
+const wilds = [];
+let todayWild = null;
+
+function spawnWild(def, zone, lessonNo) {
+  const p = new PkmSprite(def.id);
+  const w = {
+    p, zone, lessonNo, status: def.st, act: def.act,
+    pos: new THREE.Vector3(zone.x + rand(-1.5, 1.5), 0, zone.z + rand(-1.5, 1.5)),
+    target: null, wait: rand(0.5, 3), speed: rand(0.9, 1.4), cooldown: 0,
+  };
+  if (w.act === 'drink') { const a = rand(0, 6.28); w.pos.set(POND.x + Math.cos(a) * (POND.r + 0.8), 0, POND.z + Math.sin(a) * (POND.r + 0.8)); w.zone = { x: w.pos.x, z: w.pos.z }; }
+  if (w.act === 'sleep') p.animSpeed = 0.35;
+  p.group.position.copy(w.pos);
+  w.tag = makeTag(def.st, 'Bài ' + lessonNo, def.act === 'sleep' ? 'Zzz' : '');
+  p.group.add(w.tag);
+  w.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: def.st === 'today' ? '#ffcb05' : '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+  w.ring.rotation.x = -Math.PI / 2; w.ring.position.y = 0.04;
+  p.group.add(w.ring);
+  scene.add(p.group);
+  p.load().then(() => { w.tag.position.y = p.height + 0.25; });
+  wilds.push(w);
+  if (def.st === 'today') todayWild = w;
+  return w;
+}
+LESSONS.forEach((d, i) => spawnWild(d, ZONES[i], 9 + i));
+
+function updateWild(w, dt) {
+  const p = w.p;
+  if (w.cooldown > 0) w.cooldown -= dt;
+  if (battle && battle.wild === w) return;          // đang bị gặp: đứng yên
+  if (w.act === 'sleep' || w.act === 'drink') return;
+  if (!w.target) {
+    w.wait -= dt;
+    if (w.wait <= 0) {
+      const a = rand(0, Math.PI * 2), r = rand(0.5, 3.2);
+      w.target = new THREE.Vector3(w.zone.x + Math.cos(a) * r, 0, w.zone.z + Math.sin(a) * r);
+    }
+    return;
+  }
+  const dx = w.target.x - w.pos.x, dz = w.target.z - w.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.1) { w.target = null; w.wait = rand(1, 4); return; }
+  const step = Math.min(d, w.speed * dt);
+  const vx = dx / d * step, vz = dz / d * step;
+  w.pos.x += vx; w.pos.z += vz;
+  p.group.position.copy(w.pos);
+  faceByVelocity(p, vx, vz);
+}
+
+// ═════════════════════════════════════════════════════════════
+// 7. TRAINER (low-poly) + POKÉMON CHIẾN ĐI THEO
+// ═════════════════════════════════════════════════════════════
+const trainer = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.8, 8), flat('#e5483b')); body.position.y = 0.95;
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.55, 8), flat('#2b3a67')); legs.position.y = 0.3;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), flat('#f6d3b3')); head.position.y = 1.6;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), flat('#e5483b')); cap.position.y = 1.65;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 8), flat('#c23a2f')); brim.position.set(0, 1.66, 0.3);
+  const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; sh.scale.set(1.1, 0.7, 1);
+  trainer.add(body, legs, head, cap, brim, sh);
+}
+scene.add(trainer);
+const T = { pos: new THREE.Vector3(), target: null, speed: 4.2, walkT: 0 };
+
+const lead = new PkmSprite(25);
+const L = { pos: new THREE.Vector3() };
+scene.add(lead.group);
+lead.load();
+
+function placeAtToday() {
+  const z = todayWild ? todayWild.zone : ZONES[0];
+  T.pos.set(z.x - 5, 0, z.z + 5);
+  T.target = null;
+  L.pos.set(T.pos.x - 1, 0, T.pos.z + 0.6);
+  CAM.target.copy(T.pos);
+}
+placeAtToday();
+
+// marker chỗ chạm
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2; marker.position.y = 0.05;
+scene.add(marker);
+
+function updateTrainer(dt) {
+  if (T.target && !battle) {
+    const dx = T.target.x - T.pos.x, dz = T.target.z - T.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.08) T.target = null;
+    else {
+      const step = Math.min(d, T.speed * dt);
+      T.pos.x += dx / d * step; T.pos.z += dz / d * step;
+      trainer.rotation.y = Math.atan2(dx, dz);
+      T.walkT += dt * 12;
+    }
+  }
+  const lim = WORLD / 2 - 1;
+  T.pos.x = THREE.MathUtils.clamp(T.pos.x, -lim, lim);
+  T.pos.z = THREE.MathUtils.clamp(T.pos.z, -lim, lim);
+  trainer.position.set(T.pos.x, T.target ? Math.abs(Math.sin(T.walkT)) * 0.08 : 0, T.pos.z);
+
+  // Pokémon chiến đi theo sau ~1.3 đơn vị
+  if (!battle) {
+    const dx = T.pos.x - L.pos.x, dz = T.pos.z - L.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 1.3) {
+      const step = Math.min(d - 1.3, (T.speed + 0.4) * dt);
+      const vx = dx / d * step, vz = dz / d * step;
+      L.pos.x += vx; L.pos.z += vz;
+      faceByVelocity(lead, vx, vz);
+    }
+  }
+  lead.group.position.copy(L.pos);
+
+  marker.material.opacity = Math.max(0, marker.material.opacity - dt * 1.2);
+  marker.scale.setScalar(1 + (1 - marker.material.opacity) * 0.6);
+}
+
+// ═════════════════════════════════════════════════════════════
+// 8. GẶP QUÁI (bản test): dừng lại, camera xoay để quái ở TRÊN, mình ở DƯỚI
+// ═════════════════════════════════════════════════════════════
+let battle = null;
+function checkEncounter() {
+  if (battle) return;
+  for (const w of wilds) {
+    const d = Math.hypot(w.pos.x - T.pos.x, w.pos.z - T.pos.z);
+    w.ring.material.opacity = THREE.MathUtils.clamp((7 - d) / 4, 0, 0.9);
+    if (d < 1.6 && w.cooldown <= 0) { startEncounter(w); break; }
+  }
+}
+function startEncounter(w) {
+  battle = { wild: w };
+  T.target = null;
+  // đặt Pokémon mình đối diện quái, cách ~4 đơn vị, trainer đứng sau
+  const dx = w.pos.x - T.pos.x, dz = w.pos.z - T.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const ux = dx / d, uz = dz / d;
+  L.pos.set(w.pos.x - ux * 4, 0, w.pos.z - uz * 4);
+  T.pos.set(w.pos.x - ux * 5.6 - uz * 0.9, 0, w.pos.z - uz * 5.6 + ux * 0.9);
+  // camera nhìn dọc theo hướng mình → quái
+  CAM.yawGoal = Math.atan2(-ux, -uz);
+  CAM.distGoal = CAM.BATTLE;
+  battle.center = new THREE.Vector3((w.pos.x + L.pos.x) / 2, 0, (w.pos.z + L.pos.z) / 2);
+  // hướng mặt: quái nhìn về camera (ảnh trước), mình quay lưng (ảnh sau)
+  setTimeout(() => { lead.setView('back', false); w.p.setView('front', false); }, 350);
+  wilds.forEach(o => { if (o !== w) o.p.group.visible = false; });
+  $('bnT').textContent = `Gặp Bài ${w.lessonNo}! (Pokémon #${w.p.id})`;
+  $('banner').style.display = 'block';
+}
+function endEncounter() {
+  if (!battle) return;
+  const w = battle.wild;
+  w.cooldown = 4;
+  wilds.forEach(o => { o.p.group.visible = true; });
+  CAM.yawGoal = Math.PI / 4;
+  CAM.distGoal = highView ? CAM.HIGH : CAM.NORMAL;
+  battle = null;
+  $('banner').style.display = 'none';
+}
+$('bExit').onclick = endEncounter;
+
+// ═════════════════════════════════════════════════════════════
+// 9. INPUT: chạm mặt đất / chạm Pokémon
+// ═════════════════════════════════════════════════════════════
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+canvas.addEventListener('pointerdown', e => {
+  if (battle) return;
+  ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(wilds.filter(w => w.p.sprite.visible).map(w => w.p.sprite), false);
+  let pt;
+  if (hits.length) {
+    const w = wilds.find(w => w.p.sprite === hits[0].object);
+    pt = w.pos.clone();
+  } else {
+    pt = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(plane, pt)) return;
+  }
+  T.target = pt;
+  marker.position.set(pt.x, 0.05, pt.z);
+  marker.material.opacity = 1;
+});
+
+// ═════════════════════════════════════════════════════════════
+// 10. HUD: nút + minimap + thống kê
+// ═════════════════════════════════════════════════════════════
+let highView = false;
+$('bHigh').onclick = () => {
+  highView = !highView;
+  $('bHigh').classList.toggle('on', highView);
+  if (!battle) CAM.distGoal = highView ? CAM.HIGH : CAM.NORMAL;
+};
+$('bQual').onclick = () => {
+  quality = quality === 'high' ? 'low' : 'high';
+  $('bQual').textContent = 'Chất lượng: ' + (quality === 'high' ? 'Cao' : 'Thấp');
+  tufts.visible = quality === 'high';
+  applyPixelRatio();
+};
+$('bToday').onclick = () => { if (!battle) placeAtToday(); };
+$('bLog').onclick = () => {
+  const hide = logEl.style.display !== 'none';
+  logEl.style.display = hide ? 'none' : 'block';
+  $('bLog').textContent = hide ? 'Hiện log' : 'Ẩn log';
+};
+let extraNo = 21;
+$('bAdd').onclick = () => {
+  for (let i = 0; i < 12; i++) {
+    const zone = { x: rand(-34, 34), z: rand(-34, 34) };
+    spawnWild({ id: Math.floor(rand(1, 650)), st: 'todo', act: Math.random() < 0.25 ? 'sleep' : 'wander' }, zone, extraNo++);
+  }
+  log(`Đã thêm 12 con (tổng ${wilds.length})`, 'ok');
+};
+
+const mini = $('mini').getContext('2d');
+function drawMini() {
+  const S = 170, k = S / WORLD;
+  const mx = x => (x + WORLD / 2) * k;
+  mini.clearRect(0, 0, S, S);
+  mini.fillStyle = '#4f9a44'; mini.fillRect(0, 0, S, S);
+  mini.fillStyle = '#5bb8e6'; mini.beginPath(); mini.arc(mx(POND.x), mx(POND.z), POND.r * k, 0, 6.29); mini.fill();
+  for (const w of wilds) {
+    mini.fillStyle = w.status === 'today' ? '#ffcb05' : w.status === 'done' ? '#2fd07a' : '#ffffff';
+    mini.beginPath(); mini.arc(mx(w.pos.x), mx(w.pos.z), w.status === 'today' ? 4.5 : 3, 0, 6.29); mini.fill();
+  }
+  mini.fillStyle = '#e5483b'; mini.strokeStyle = '#fff'; mini.lineWidth = 1.5;
+  mini.beginPath(); mini.arc(mx(T.pos.x), mx(T.pos.z), 4, 0, 6.29); mini.fill(); mini.stroke();
+}
+
+let fpsAcc = 0, fpsN = 0, hudT = 0;
+function updateHud(dt) {
+  fpsAcc += dt; fpsN++; hudT += dt;
+  if (hudT > 0.5) {
+    const fps = fpsN / fpsAcc;
+    $('fps').textContent = fps.toFixed(0) + ' FPS';
+    $('fps').style.color = fps >= 50 ? '#7ff0a8' : fps >= 30 ? '#ffd27a' : '#ff9b8f';
+    $('sCount').textContent = allPkm.length;
+    $('sCalls').textContent = renderer.info.render.calls;
+    $('sTris').textContent = renderer.info.render.triangles;
+    $('sGif').textContent = STATS.gifOk;
+    $('sErr').textContent = STATS.gifErr;
+    $('sMs').textContent = STATS.decodeMs.toFixed(0);
+    drawMini();
+    fpsAcc = 0; fpsN = 0; hudT = 0;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════
+// 11. VÒNG LẶP
+// ═════════════════════════════════════════════════════════════
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3();
+let firstFrame = true;
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  wilds.forEach(w => updateWild(w, dt));
+  updateTrainer(dt);
+  checkEncounter();
+
+  const focus = battle ? battle.center : T.pos;
+  CAM.target.lerp(tmpV.set(focus.x, 0, focus.z), 1 - Math.exp(-dt * 5));
+  updateCamera(dt);
+
+  // chỉ chạy animation cho con nằm gần tâm nhìn
+  const viewR = CAM.dist * 1.15;
+  for (const p of allPkm) {
+    const vis = p.group.visible && p.group.position.distanceTo(CAM.target) < viewR;
+    p.update(dt, vis);
+  }
+
+  renderer.render(scene, camera);
+  updateHud(dt);
+  if (firstFrame) { firstFrame = false; $('loading').style.display = 'none'; log('3D chạy OK. Đang tải sprite…'); }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// Hook gỡ lỗi (mở Console: __t3d.T, __t3d.wilds…)
+window.__t3d = { T, L, wilds, CAM, renderer, startEncounter, endEncounter };
+</script>
+</body>
+</html>

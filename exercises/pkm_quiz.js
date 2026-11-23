@@ -19,7 +19,7 @@
  */
 
 import imageCache from "./pkm-image.js?update=now";
-import { startRecording, transcribeAudio } from "./all-shared.js";
+import { startRecording, transcribeAudio, transcribeBoth } from "./all-shared.js";
 
 /* ============================================================================
  * 0. TTS TIẾNG VIỆT — dùng riêng cho mọi nội dung tiếng Việt (nghĩa từ...),
@@ -646,17 +646,22 @@ const sharedUIMethods = {
             micRing.classList.remove("qz-listening");
             statusEl.textContent = "⏳ Đang kiểm tra...";
 
-            const transcript = await transcribeAudio(blob);
+            // Chấm bằng CẢ server Whisper LẪN trình duyệt — bên nào nghe ra đúng đều được tính đúng
+            const { server, browser } = await transcribeBoth(blob);
             if (cancelled) return;
-            if (transcript === null) {
-                statusEl.textContent = "⚠️ Không kết nối được máy chủ, thử lại nhé.";
+            if (server === null && browser === null) {
+                statusEl.textContent = "⚠️ Không nghe được (máy chủ và trình duyệt đều lỗi), thử lại nhé.";
                 lockListen(false);
                 this.showFeedback(false, targetText);
                 return;
             }
-
-            const isCorrect = matchFn(transcript);
-            resultEl.innerHTML = transcript ? `🗣️ Bạn nói: "<b>${transcript}</b>"` : `🗣️ (không nghe rõ)`;
+            const okServer = !!server && matchFn(server);
+            const okBrowser = !!browser && matchFn(browser);
+            const isCorrect = okServer || okBrowser;
+            const transcript = okServer ? server : okBrowser ? browser : (server || browser || "");
+            console.log(`%c[PKM QUIZ] Nói — máy chủ: "${server}" | trình duyệt: "${browser}" | ${isCorrect ? "ĐẠT" : "chưa đạt"}${isCorrect ? (okServer ? " (máy chủ)" : " (trình duyệt)") : ""}`, "color:#2ecc71");
+            const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+            resultEl.innerHTML = transcript ? `🗣️ Bạn nói: "<b>${esc(transcript)}</b>"` : `🗣️ (không nghe rõ)`;
             statusEl.textContent = isCorrect ? "🎉 Great job!" : "👍 Nice try!";
             lockListen(false);
             this.showFeedback(isCorrect, targetText);
@@ -794,10 +799,20 @@ const coreMethods = {
             this.skillPools[skill] = shuffleArr(allowed.length ? allowed : SKILL_SUBTYPES[skill]);
         });
         this.skillCycleIndex = 0;
+        this.skillBag = null;
     },
 
+    // Thứ tự kỹ năng: mỗi VÒNG 4 câu vẫn đủ Nghe / Nói / Đọc / Viết nhưng XÁO NGẪU NHIÊN
+    // (trước đây cố định nên câu Nói luôn là câu thứ 2, 6, 10…), và không lặp lại
+    // kỹ năng vừa hỏi ở chỗ nối giữa 2 vòng.
     pickNextTypeName() {
-        const skill = SKILL_ORDER[this.skillCycleIndex % SKILL_ORDER.length];
+        if (!this.skillBag || this.skillBag.length === 0) {
+            const bag = shuffleArr(SKILL_ORDER);
+            if (bag.length > 1 && bag[0] === this._lastSkill) [bag[0], bag[1]] = [bag[1], bag[0]];
+            this.skillBag = bag;
+        }
+        const skill = this.skillBag.shift();
+        this._lastSkill = skill;
         this.skillCycleIndex++;
         if (!this.skillPools[skill] || this.skillPools[skill].length === 0) {
             const allowed = SKILL_SUBTYPES[skill].filter((t) => isSubtypeAllowedAtLevel(t, this.levelKey));

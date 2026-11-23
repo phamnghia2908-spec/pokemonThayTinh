@@ -132,6 +132,9 @@ function bindControls() {
   document.querySelectorAll('input[name="scopeMode"]').forEach(r => { r.onchange = updateScopeVisibility; });
   updateScopeVisibility();
   $("modeSelect").onchange = updateModeVisibility; updateModeVisibility();
+  $("teamCountSelect").onchange = () => {
+    if ($("teamCountSelect").value === "2" && $("layoutSelect").value === "solo") $("layoutSelect").value = "compete";
+  };
   $("startBtn").onclick = startGame;
   $("refreshBtn").onclick = async () => {
     [SHEET_CACHE_KEY, SHEET_CACHE_TIME_KEY].forEach(k => localStorage.removeItem(k));
@@ -495,7 +498,10 @@ function updateLane(l, dt) {
   } else if (l.phase === "answer") {
     l.ansT += dt;
     l.panel.count.textContent = l.locked ? "🔒 Chờ bên kia..." : cfg.mode === "pokemon" ? "🥊 Đấm đòn có màu đáp án đúng!" : cfg.mode === "fight" ? "🥊 Đấm đúng vùng!" : "🎯 Bắt bóng đúng màu!";
-    if (l.ansT >= ANSWER_TIMEOUT || (l.foe && !l.locked && l.foe.ansDone())) finishQuestion(l, null);
+    const live = comp ? lanes.filter(x => !x.dead && !x.locked && x.foe) : [];
+    const foeDone = comp ? live.length > 0 && live.every(x => x.foe.ansDone())
+                         : (l.foe && !l.locked && l.foe.ansDone());
+    if (l.ansT >= ANSWER_TIMEOUT || foeDone) finishQuestion(l, null);
   } else if (l.phase === "feedback") {
     l.fbT -= dt;
     if (l.fbT <= 0) {

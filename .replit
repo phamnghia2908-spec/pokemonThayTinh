@@ -1,5 +1,6 @@
 entrypoint = "python -m http.server 8080"
 modules = ["nodejs-20", "web", "python-3.11"]
+run = "node make-keys.js && python3 -m http.server 8080"
 
 [nix]
 channel = "stable-25_05"
@@ -12,7 +13,7 @@ language = "python3"
 requiredFiles = [".replit", "replit.nix"]
 
 [deployment]
-run = ["python3", "-m", "http.server", "8080"]
+run = ["sh", "-c", "node make-keys.js && python3 -m http.server 8080"]
 deploymentTarget = "cloudrun"
 
 [[ports]]

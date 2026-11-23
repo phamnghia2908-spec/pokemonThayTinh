@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Pokémon Town — Sảnh Chính</title>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:ital,wght@0,700;0,800;0,900;1,700&display=swap" rel="stylesheet">
 <!-- Toàn bộ giao diện nằm ở file CSS này. Muốn đổi màu/vị trí/kích thước chỉ cần sửa nó. -->
 <link rel="stylesheet" href="pkm_town.css">
 </head>
@@ -16,8 +16,8 @@
         <div><b id="display-name">TRAINER</b><small id="display-class">Lớp 0</small></div>
     </div>
     <div class="chips">
-        <span class="exp">⭐ <i id="display-exp">0</i></span>
-        <span class="dv">🏅 <i id="display-dv">0</i></span>
+        <span class="exp" title="Kinh nghiệm">⭐ <i id="display-exp">0</i><small>KN</small></span>
+        <span class="dv" title="Danh vọng">🏅 <i id="display-dv">0</i><small>DV</small></span>
     </div>
 </header>
 
@@ -26,37 +26,47 @@
 
   <!-- ===================== THỊ TRẤN (ngoài trời) ===================== -->
   <section class="scene" id="scene-town">
+    <!-- Nền: đồi, hồ sen, đường lát đá, quảng trường tròn. Toạ độ đường/sân nằm trong pkm_town.css -->
     <div class="land">
-      <div class="cloud" style="top:6%;left:10%"></div><div class="cloud c2" style="left:60%"></div>
-      <div class="road r-main"></div><div class="road r-h"></div><div class="road r-l"></div><div class="road r-r"></div><div class="road r-bl"></div>
+      <div class="hill"></div>
+      <div class="lake"><i></i><i></i><i></i></div>
+      <div class="cloud"></div><div class="cloud c2"></div>
+      <div class="road r-top"></div><div class="road r-main"></div><div class="road r-bl"></div>
+      <div class="road r-study"></div><div class="road r-br"></div>
       <div class="plaza"></div>
+      <div class="flowers f1"></div><div class="flowers f2"></div>
     </div>
-    <i class="tree " style="--x:4;--y:26;--s:7;--px:6;--py:14;--ps:12"></i>
-    <i class="tree " style="--x:32;--y:28;--s:6;--px:8;--py:30;--ps:10"></i>
-    <i class="tree " style="--x:68;--y:28;--s:6;--px:92;--py:30;--ps:10"></i>
-    <i class="tree " style="--x:96;--y:22;--s:7;--px:94;--py:14;--ps:12"></i>
-    <i class="tree pink" style="--x:5;--y:52;--s:7;--px:6;--py:48;--ps:11"></i>
-    <i class="tree pink" style="--x:96;--y:48;--s:7;--px:94;--py:48;--ps:11"></i>
-    <i class="tree " style="--x:4;--y:80;--s:8;--px:5;--py:62;--ps:9"></i>
-    <i class="tree " style="--x:66;--y:62;--s:6;--px:95;--py:62;--ps:9"></i>
-    <i class="tree bush" style="--x:33;--y:96;--s:5;--px:8;--py:100;--ps:6"></i>
-    <i class="tree bush" style="--x:66;--y:96;--s:5;--px:50;--py:100;--ps:6"></i>
+
+    <i class="tree" style="--x:4;--y:31;--s:6;--px:7;--py:23;--ps:12"></i>
+    <i class="tree" style="--x:30;--y:29;--s:5;--px:93;--py:23;--ps:12"></i>
+    <i class="tree" style="--x:70;--y:29;--s:5;--px:6;--py:52;--ps:10"></i>
+    <i class="tree" style="--x:96;--y:31;--s:6;--px:94;--py:52;--ps:10"></i>
+    <i class="tree pink" style="--x:36;--y:33;--s:4.5;--px:14;--py:8;--ps:9"></i>
+    <i class="tree pink" style="--x:64;--y:33;--s:4.5;--px:86;--py:8;--ps:9"></i>
+    <i class="tree pink" style="--x:5;--y:55;--s:6;--px:8;--py:41;--ps:9"></i>
+    <i class="tree" style="--x:95;--y:56;--s:6;--px:92;--py:41;--ps:9"></i>
+    <i class="tree" style="--x:28;--y:62;--s:4.5;--px:50;--py:67;--ps:0"></i>
+    <i class="tree bush" style="--x:42;--y:97;--s:4;--px:30;--py:98;--ps:9"></i>
+    <i class="tree bush" style="--x:58;--y:97;--s:4;--px:70;--py:98;--ps:9"></i>
+    <i class="tree bush" style="--x:24;--y:97;--s:4.5;--px:6;--py:98;--ps:9"></i>
+    <i class="tree bush" style="--x:97;--y:99;--s:4;--px:50;--py:67;--ps:0"></i>
+    <i class="lamp" style="--x:37;--y:54;--px:17;--py:43"></i>
+    <i class="lamp" style="--x:63;--y:54;--px:83;--py:43"></i>
     <div class="fountain" data-solid><i></i><i></i></div>
 
-    <div class="bld t-map" data-act="map" data-solid data-pad="front" style="--x:50;--y:30;--w:19;--px:50;--py:22;--pw:38"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">WORLD MAP</span></div>
-    <div class="bld t-test" data-act="test" data-solid data-pad="front" style="--x:14;--y:28;--w:15;--px:24;--py:32;--pw:27"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">✏️</span><span class="tag">KIỂM TRA</span></div>
-    <div class="bld t-parent" data-act="parent" data-solid data-pad="front" style="--x:86;--y:28;--w:14;--px:76;--py:32;--pw:25"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">🔑</span><span class="tag">PHỤ HUYNH</span></div>
-    <div class="bld t-center" data-act="center" data-solid data-pad="front" style="--x:15;--y:62;--w:20;--px:24;--py:54;--pw:30"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">TRUNG TÂM POKÉMON</span></div>
-    <div class="bld t-arena" data-act="battle" data-solid data-pad="front" style="--x:50;--y:66;--w:20;--px:74;--py:54;--pw:34"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">⚔️</span><span class="tag">ĐẤU ONLINE</span></div>
-    <div class="bld t-study" data-act="study" data-solid data-pad="front" style="--x:16;--y:93.5;--w:14;--px:24;--py:97;--pw:19"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">📚</span><span class="tag">HỌC BÀI</span></div>
-    <div class="bld t-exit" data-act="exit" data-solid data-pad="front" style="--x:50;--y:93.5;--w:9;--px:76;--py:97;--pw:19"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">🚪</span><span class="tag">THOÁT GAME</span></div>
+    <div class="bld t-map" data-act="map" data-solid data-pad="front" style="--x:50;--y:36;--w:19;--px:50;--py:20;--pw:40"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">Bản đồ thế giới<small>World Map</small></span></div>
+    <div class="bld t-test" data-act="test" data-solid data-pad="front" style="--x:16;--y:38;--w:14;--px:24;--py:35;--pw:28"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">✏️</span><span class="tag">Kiểm tra<small>Test</small></span></div>
+    <div class="bld t-parent" data-act="parent" data-solid data-pad="front" style="--x:84;--y:38;--w:13;--px:76;--py:35;--pw:28"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">🔑</span><span class="tag">Phụ huynh<small>Parents</small></span></div>
+    <div class="bld t-center" data-act="center" data-solid data-pad="front" style="--x:16;--y:84;--w:17;--px:26;--py:59.5;--pw:31"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge"></span><span class="tag">Trung tâm Pokémon<small>Pokémon Center</small></span></div>
+    <div class="bld t-study" data-act="study" data-solid data-pad="front" style="--x:32;--y:80;--w:11;--px:75;--py:58;--pw:24"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="badge">📚</span><span class="tag">Học bài<small>Study</small></span></div>
+    <div class="bld t-exit" data-act="exit" data-solid data-pad="front" style="--x:50;--y:99.5;--w:10;--px:50;--py:99.6;--pw:20"><span class="roof"></span><span class="wall"></span><span class="door"></span><span class="tag">Cổng ra<small>Exit</small></span></div>
 
     <!-- Khu vườn thu gọn: bấm hoặc đi vào cổng để vào khu vườn -->
-    <div class="garden" data-act="farm" data-solid data-pad="front" style="--x:84;--y:92;--w:30;--px:50;--py:87;--pw:92">
-      <div class="zone zone-plot">🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱<b>TRỒNG</b></div>
-      <div class="zone zone-pen">🐄🐑<b>NUÔI</b></div>
-      <div class="zone zone-pond">🐟<b>CÁ</b></div>
-      <span class="tag">KHU VƯỜN</span>
+    <div class="garden" data-act="farm" data-solid data-pad="front" style="--x:80;--y:96;--w:25;--px:50;--py:84;--pw:84">
+      <div class="zone zone-plot">🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱🌽🌱<b>Trồng</b></div>
+      <div class="zone zone-pen">🐄🐑<b>Nuôi</b></div>
+      <div class="zone zone-pond">🐟<b>Cá</b></div>
+      <span class="tag">Khu vườn<small>Garden</small></span>
     </div>
   </section>
 
@@ -64,30 +74,30 @@
   <section class="scene" id="scene-farm" hidden>
     <div class="farm-land"></div>
     <div class="farm-fence"></div>
-    <div class="farm-sign">KHU VƯỜN</div>
+    <div class="farm-sign">Khu vườn<small>Garden</small></div>
     <i class="tree " style="--x:7;--y:20;--s:7;--px:8;--py:12;--ps:13"></i>
     <i class="tree pink" style="--x:93;--y:20;--s:7;--px:92;--py:12;--ps:13"></i>
     <i class="tree bush" style="--x:7;--y:92;--s:6;--px:8;--py:98;--ps:10"></i>
     <i class="tree bush" style="--x:93;--y:92;--s:6;--px:92;--py:98;--ps:10"></i>
     <!-- Mỗi khu chỉ có 1 ô. Nội dung bên trong do pkm.js vẽ (logic vườn) -->
     <div class="farm-board">
-      <div class="zone zone-plot" id="zone-plant" data-act="slot-plant"><b>TRỒNG TRỌT</b></div>
-      <div class="zone zone-pen" id="zone-animal" data-act="slot-animal"><b>CHĂN NUÔI</b></div>
-      <div class="zone zone-pond" id="zone-fish" data-act="slot-fish"><b>AO CÁ</b></div>
+      <div class="zone zone-plot" id="zone-plant" data-act="slot-plant"><b>Trồng trọt</b></div>
+      <div class="zone zone-pen" id="zone-animal" data-act="slot-animal"><b>Chăn nuôi</b></div>
+      <div class="zone zone-pond" id="zone-fish" data-act="slot-fish"><b>Ao cá</b></div>
     </div>
-    <div class="gate" data-act="back" data-pad="inside"><span class="tag">RA THỊ TRẤN</span>⬇️</div>
+    <div class="gate" data-act="back" data-pad="inside"><span class="tag">Ra thị trấn<small>Back to town</small></span></div>
   </section>
 
   <!-- ===================== TRUNG TÂM POKÉMON (bên trong) ===================== -->
   <section class="scene" id="scene-center" hidden>
     <div class="inn-land"></div>
-    <div class="inn-wall"><span class="win"></span><span class="logo"></span><h2>TRUNG TÂM POKÉMON</h2><span class="win"></span></div>
+    <div class="inn-wall"><span class="win"></span><span class="logo"></span><h2>Trung tâm Pokémon<small>Pokémon Center</small></h2><span class="win"></span></div>
     <div class="rug"></div>
-    <div class="stn " data-act="st-list-team" data-solid data-pad="front" style="--x:14;--y:52;--w:17;--px:26;--py:40;--pw:36"><span class="badge">🗂️</span><span class="tag">QUẢN LÝ POKÉMON</span></div>
-    <div class="stn s-egg" data-act="st-egg-upgrade" data-solid data-pad="front" style="--x:38;--y:52;--w:17;--px:74;--py:40;--pw:36"><span class="badge">🥚</span><span class="tag">ẤP TRỨNG · NÂNG CẤP</span></div>
-    <div class="stn s-shop" data-act="st-item-store" data-solid data-pad="front" style="--x:62;--y:52;--w:17;--px:26;--py:62;--pw:36"><span class="badge">🛒</span><span class="tag">CỬA HÀNG</span></div>
-    <div class="stn s-rank" data-act="st-instruct-ranking" data-solid data-pad="front" style="--x:86;--y:52;--w:17;--px:74;--py:62;--pw:36"><span class="badge">🏆</span><span class="tag">BẢNG XẾP HẠNG</span></div>
-    <div class="gate" data-act="back" data-pad="inside"><span class="tag">RA THỊ TRẤN</span>⬇️</div>
+    <div class="stn " data-act="st-list-team" data-solid data-pad="front" style="--x:14;--y:52;--w:17;--px:26;--py:40;--pw:36"><span class="badge">🗂️</span><span class="tag">Quản lý Pokémon<small>My Pokémon</small></span></div>
+    <div class="stn s-egg" data-act="st-egg-upgrade" data-solid data-pad="front" style="--x:38;--y:52;--w:17;--px:74;--py:40;--pw:36"><span class="badge">🥚</span><span class="tag">Ấp trứng, nâng cấp<small>Eggs &amp; upgrades</small></span></div>
+    <div class="stn s-shop" data-act="st-item-store" data-solid data-pad="front" style="--x:62;--y:52;--w:17;--px:26;--py:62;--pw:36"><span class="badge">🛒</span><span class="tag">Cửa hàng<small>Shop</small></span></div>
+    <div class="stn s-rank" data-act="st-instruct-ranking" data-solid data-pad="front" style="--x:86;--y:52;--w:17;--px:74;--py:62;--pw:36"><span class="badge">🏆</span><span class="tag">Xếp hạng<small>Ranking</small></span></div>
+    <div class="gate" data-act="back" data-pad="inside"><span class="tag">Ra thị trấn<small>Back to town</small></span></div>
   </section>
 
   <!-- nhân vật của mình: Pokémon trong kho, giống phần Đấu Online -->
