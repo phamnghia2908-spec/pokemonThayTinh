@@ -412,8 +412,8 @@ export const SKILLS = {
       if (ghostT > 0.025) {
         ghostT = 0;
         const g = A.makeGhost(c1);
-        Core.scene.add(g);
-        tween(0.3, kk => { g.material.opacity = 0.55 * (1 - kk); }).then(() => removeObj(g));
+        if (g) Core.scene.add(g);
+        if (g) tween(0.3, kk => { g.material.opacity = 0.55 * (1 - kk); }).then(() => removeObj(g));
       }
       emit({ pos: A.worldCenter(V()), count: Math.round(3 * p), speed: [0.3, 1], colors: [c1, c2], life: [0.2, 0.4], size: [0.45 * p, 0], spread: 0.25 });
     });
@@ -689,9 +689,10 @@ function bolt(from, to, color, p = 1) {
  *     import { registerSkill, emit, glow, tween, wait, FXU } from './3d-skill.js';
  *     registerSkill('fire_light', { name: 'Tàn Lửa', short: 'Hệ Lửa · nhẹ', type: 'fire', tier: 'light' }, async (ctx) => { ... });
  * Gói hiện có:  3d-skill-light.js — chiêu NHẸ của 18 hệ.
- * Sau này thêm:  3d-skill-medium.js (2 chiêu vừa), 3d-skill-heavy.js (chiêu nặng) → chỉ cần thêm tên file vào SKILL_PACKS.
+ * Thêm 3d-skill-medium.js / 3d-skill-heavy.js / 3d-skill-mega.js vào thư mục là tự dùng (danh sách ở 3d-data-skills.js).
  */
-export const SKILL_PACKS = ['./3d-skill-light.js'];
+export { SKILL_FILES as SKILL_PACKS } from './3d-data-skills.js';
+import { SKILL_FILES } from './3d-data-skills.js';
 export const TYPE_SKILLS = {};          // type → [{id,name,short,tier,icon}]
 export function registerSkill(id, meta, fn) {
   SKILLS[id] = fn;
@@ -702,7 +703,8 @@ export function registerSkill(id, meta, fn) {
 }
 let _packsP = null;
 function loadPacks() {
-  if (!_packsP) _packsP = Promise.all(SKILL_PACKS.map(f => import(f).catch(e => console.warn('[3D] Không tải được gói chiêu', f, e))));
+  // gói nào chưa có (VD chưa làm chiêu mega) thì bỏ qua, không báo lỗi
+  if (!_packsP) _packsP = Promise.all(SKILL_FILES.map(f => import(f).catch(() => null)));
   return _packsP;
 }
 /** Danh sách chiêu riêng của 1 hệ (tải các gói chiêu ở lần gọi đầu) */

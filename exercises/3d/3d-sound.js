@@ -68,6 +68,8 @@ export const Sfx = {
   get muted() { return muted; },
   setMuted(m) { muted = !!m; localStorage.setItem('t3d_mute', muted ? '1' : '0'); },
   unlock() { ac(); },
+  /** Cho tiếng môi trường (3d-world-ambient.js) tự nối vòng lặp: { ctx, master, noiseBuf } hoặc null */
+  audio() { const c = ac(); return c ? { ctx: c, master, noiseBuf } : null; },
   /** tổng hợp âm thô cho các gói chiêu: Sfx.synth.tone({...}), Sfx.synth.noise({...}) */
   synth: { tone: o => tone(o), noise: o => noise(o) },
 

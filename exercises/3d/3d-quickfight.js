@@ -8,7 +8,7 @@
  *  - Thắng → +KN/DV bay lên, ném bóng thu phục ngay tại chỗ (3d-capture.js).
  */
 import { THREE, Core, setFocusRect, isPortrait } from './3d-core.js';
-import { playSkill, popText, SKILL_NAMES, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
+import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { pokeInfo } from './3d-data.js';
 import { catchCheck, spendDV, addCaught, throwBall, fleeChance, MAX_THROWS } from './3d-capture.js';
@@ -49,6 +49,8 @@ export class QuickFight {
     this.enPower = cpPower(calcCP({ hp: st.hp || 50, atk: st.attack || 50, def: st.defense || 50, sAtk: st['special-attack'] || 50 }, 3)) * 0.8;
     const mine = await loadTypeSkills(this.meType), theirs = await loadTypeSkills(this.enemyType);
     this.mySkill = (mine.find(k => k.tier === 'light') || {}).id || 'tackle';
+    // đánh nhanh: mỗi câu đúng ra 1 chiêu BẤT KỲ trong cả chuỗi (nhẹ/vừa/nặng/mega + chiêu chung), không giới hạn
+    this.chain = [...mine.map(k => k.id), ...SKILL_LIST.map(k => k.id)];
     this.enSkill = (theirs.find(k => k.tier === 'light') || {}).id || 'tackle';
     this.hits = Math.max(1, w.hits || 1);
     this.hp = this.hits;          // mỗi lượt đúng = 1 vạch máu
@@ -132,7 +134,10 @@ export class QuickFight {
     const w = this.wild;
     await wait(0.25);
     if (correct) {
-      // ĐÚNG → ra chiêu nhẹ của hệ, trúng
+      // ĐÚNG → ra 1 chiêu ngẫu nhiên trong chuỗi (không lặp lại chiêu vừa dùng), trúng
+      const pool = this.chain.filter(id => id !== this._lastSk);
+      this.mySkill = pool[Math.floor(Math.random() * pool.length)] || this.mySkill;
+      this._lastSk = this.mySkill;
       this.fx?.({ k: 'skill', skill: this.mySkill, by: 'me', hit: true });
       await playSkill(this.mySkill, {
         attacker: this.lead, target: w.p, type: this.meType, missed: false, power: this.mePower,

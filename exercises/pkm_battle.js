@@ -215,7 +215,7 @@ window.BattleGame = {
             const equippedIds = Object.values(equipped);
             let bonusAtk = 0, bonusDef = 0, bonusHP = 0, bonusSAtk = 0;
 
-            const rankBonusMap = { 'silver': 0.02, 'gold': 0.03, 'red': 0.04, 'orange': 0.05 };
+            const rankBonusMap = { 'silver': 0.02, 'gold': 0.03, 'red': 0.04, 'orange': 0.05, 'purple': 0.06, 'rainbow': 0.07 };
 
             equippedIds.forEach(id => {
                 const parts = id.split('_');

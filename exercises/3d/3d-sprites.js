@@ -355,6 +355,7 @@ export class PkmSprite {
 
   /** Bóng mờ (tàn ảnh khi lao tới) — trả về Sprite đứng yên tại chỗ */
   makeGhost(color) {
+    if (!this.mat.map) return null;                 // ảnh chưa tải xong (mạng chậm) → bỏ qua bóng mờ
     const m = this.mat.map.clone();
     m.repeat.copy(this.mat.map.repeat); m.offset.copy(this.mat.map.offset);
     const mat = new THREE.SpriteMaterial({ map: m, color, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -382,7 +383,7 @@ export class PkmSprite {
     if (this.xray) {
       const x = this.xray;
       if (x.material.map !== this.mat.map) { x.material.map = this.mat.map; x.material.needsUpdate = true; }
-      x.center.copy(this.sprite.center); x.scale.copy(this.sprite.scale);
+      x.center.copy(this.sprite.center); x.scale.copy(this.sprite.scale); x.material.rotation = this.mat.rotation;
       x.visible = this.sprite.visible && this.mat.opacity > 0.5;
     }
     if (a.isStatic || !visible) return;

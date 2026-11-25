@@ -19,6 +19,7 @@ import { QuickFight } from './3d-quickfight.js';
 import { Perf } from './3d-perf.js';
 import { Online } from './3d-online.js';
 import { PvpBattle } from './3d-pvp.js';
+import { Social, Bag } from './3d-social.js';
 
 const AGGRO_R = 6, CHASE_SPEED = 3.6, CALM_AFTER = 20;   // hung dữ: tầm phát hiện, tốc độ đuổi, giây yên ổn sau trận
 
@@ -57,6 +58,8 @@ async function main() {
   Online.heightAt = H;
   Online.on('toast', toast);
   Online.on('match', d => startPvp(d));
+  Social.init({ Online, S, setupLead, toast, goto: goToRemote });
+  Bag.init({ S, setupLead, toast });
   Online.connect();
   await loadClass(cls);
 }
@@ -358,7 +361,10 @@ function setupLead() {
   S.team = getTeam();
   let idx = parseInt(localStorage.getItem('t3d_lead') || '0', 10) || 0;
   if (idx >= S.team.length) idx = 0;
-  S.leadData = S.team[idx] || { id: 25, name: 'Pikachu', type: 'electric', lv: 5, baseStats: { hp: 35, atk: 55, def: 40, sAtk: 50 }, _borrowed: true };
+  // con đi cùng chọn trong Túi (3d-social.js) — có thể là bất kỳ con nào trong túi
+  let inv = []; try { inv = JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { /* */ }
+  const byUid = inv.find(p => p.uid && p.uid === localStorage.getItem('t3d_lead_uid'));
+  S.leadData = byUid || S.team[idx] || inv[0] || { id: 25, name: 'Pikachu', type: 'electric', lv: 5, baseStats: { hp: 35, atk: 55, def: 40, sAtk: 50 }, _borrowed: true };
   if (S.lead) Core.scene.remove(S.lead.group);
   S.lead = new PkmSprite(S.leadData.id);
   S.lead.enableXray('#ffe08a');
@@ -368,8 +374,8 @@ function setupLead() {
   Online.avatar(S.leadData.id);
   $('lead-img').src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${S.leadData.id}.png`;
   $('lead-name').textContent = S.leadData.name || 'Pokémon';
-  $('lead-sub').textContent = S.leadData._borrowed ? 'Mượn tạm (đội hình trống)' : `Đội hình ${idx + 1}/${S.team.length} · 1 đấu 1`;
-  $('btn-lead').style.display = S.team.length > 1 ? '' : 'none';
+  $('lead-sub').textContent = S.leadData._borrowed ? 'Mượn tạm (túi trống)' : `Lv ${S.leadData.lv || 1} · đang đi cùng`;
+  if (S.lead) { S.L.vel = null; S.L.hopping = false; }
 }
 
 function placeAt(x, z) {
@@ -413,21 +419,72 @@ function updateTrainer(dt) {
   S.trainer.position.set(T.pos.x, T.pos.y + (T.target ? Math.abs(Math.sin(T.walkT)) * 0.08 : 0), T.pos.z);
   if (S.battle && S.battle.dir) S.trainer.rotation.y = Math.atan2(S.battle.dir.x, S.battle.dir.z);
 
-  if (!S.battle && S.lead) {
-    const L = S.L;
-    const dx = T.pos.x - L.pos.x, dz = T.pos.z - L.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 1.3) {
-      const step = Math.min(d - 1.3, (T.speed + 0.4) * dt);
-      const vx = dx / d * step, vz = dz / d * step;
-      L.pos.x += vx; L.pos.z += vz;
-      S.lead.faceByVelocity(vx, vz);
-    }
-    L.pos.y = H(L.pos.x, L.pos.z);
-    S.lead.group.position.copy(L.pos);
-  }
+  if (!S.battle && S.lead) updateFollower(dt);
+  else if (S.lead && S.L.hopping) { S.L.hopping = false; S.lead.body.position.y = 0; S.lead.mat.rotation = 0; S.lead.animSpeed = 1; }
   const m = S.marker;
   if (m) { m.material.opacity = Math.max(0, m.material.opacity - dt * 1.2); m.scale.setScalar(1 + (1 - m.material.opacity) * 0.6); }
+}
+
+// ───────────────────────── Pokémon đi theo: chạy mềm, nhún nhảy, nghiêng người ─────────────────────────
+// Đích = sau lưng chếch 1 bên người huấn luyện; vận tốc được làm mượt (tăng/giảm tốc dần),
+// đi thì nhảy lóc cóc theo nhịp bước + nghiêng theo hướng chạy, đứng yên thì thỉnh thoảng nhún vui.
+function updateFollower(dt) {
+  const T = S.T, L = S.L, P = S.lead;
+  if (!L.vel) { L.vel = V(); L.phase = 0; L.idleT = 2 + Math.random() * 4; L.happy = 0; L.stuck = 0; L.lean = 0; }
+  L.hopping = true;
+  const yaw = S.trainer.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const moving = !!T.target;
+  // chỗ muốn đứng: sau lưng 1.3, lệch phải 0.6 (đứng yên thì không cần chen sát)
+  const gx = T.pos.x - fx * 1.3 + fz * 0.6, gz = T.pos.z - fz * 1.3 - fx * 0.6;
+  const dT = Math.hypot(T.pos.x - L.pos.x, T.pos.z - L.pos.z);
+  const want = V();
+  if (moving || dT > 2.2) {
+    const dx = gx - L.pos.x, dz = gz - L.pos.z, d = Math.hypot(dx, dz);
+    if (d > 0.15) {
+      const sp = Math.min(T.speed * (dT > 5 ? 1.9 : 1.15), d * 3.2);
+      want.set(dx / d * sp, 0, dz / d * sp);
+    }
+  }
+  L.vel.lerp(want, Math.min(1, dt * (want.lengthSq() > L.vel.lengthSq() ? 5 : 7)));
+  const sp = L.vel.length();
+  if (sp > 0.02) {
+    const nx = L.pos.x + L.vel.x * dt, nz = L.pos.z + L.vel.z * dt, W = S.world;
+    if (W.isWalkable(nx, nz)) { L.pos.x = nx; L.pos.z = nz; L.stuck = 0; }
+    else if (W.isWalkable(nx, L.pos.z)) L.pos.x = nx;
+    else if (W.isWalkable(L.pos.x, nz)) L.pos.z = nz;
+    else L.stuck += dt;
+    if (L.stuck > 1.2 || dT > 14) { L.pos.set(gx, 0, gz); if (!W.isWalkable(gx, gz)) L.pos.copy(T.pos); L.vel.set(0, 0, 0); L.stuck = 0; }
+    if (sp > 0.35) P.faceByVelocity(L.vel.x, L.vel.z);
+  }
+  // nhịp bước: chạy nhanh → nhảy nhanh hơn, cao hơn
+  const k = Math.min(1.4, sp / T.speed);
+  let hop = 0;
+  if (k > 0.08) {
+    const prev = L.phase;
+    L.phase += dt * (9 + 5 * k);
+    hop = Math.abs(Math.sin(L.phase)) * (0.1 + 0.12 * k);
+    if (Math.floor(prev / Math.PI) !== Math.floor(L.phase / Math.PI)) P.squash.set(1.1, 0.88);   // chạm đất → bẹp nhẹ
+    L.idleT = 3 + Math.random() * 5;
+  } else {
+    // đứng yên: thỉnh thoảng nhún 2 cái cho sinh động
+    L.idleT -= dt;
+    if (L.idleT <= 0) { L.happy = 1; L.idleT = 4 + Math.random() * 6; }
+    if (L.happy > 0) {
+      L.happy = Math.max(0, L.happy - dt * 1.1);
+      const h = 1 - L.happy;
+      hop = Math.abs(Math.sin(h * Math.PI * 2)) * 0.22 * L.happy;
+      if (L.happy > 0 && Math.abs(Math.sin(h * Math.PI * 2)) < 0.06) P.squash.set(1.08, 0.9);
+    }
+    L.phase = 0;
+  }
+  // nghiêng người theo hướng chạy ngang màn hình
+  const side = Core.camera ? (() => { const r = V(); Core.camera.getWorldDirection(r); return L.vel.x * -r.z + L.vel.z * r.x; })() : 0;
+  L.lean += (THREE.MathUtils.clamp(-side * 0.05, -0.16, 0.16) - L.lean) * Math.min(1, dt * 8);
+  P.mat.rotation = L.lean;
+  P.body.position.y = hop;
+  P.animSpeed = 1 + k * 0.7;
+  L.pos.y = H(L.pos.x, L.pos.z);
+  P.group.position.copy(L.pos);
 }
 
 // ───────────────────────── Gặp quái / cổng → hỏi trước ─────────────────────────
@@ -551,7 +608,7 @@ function inSafeZone(x, z) {
 }
 function canBeAttacked() {
   if (S.battle || S.ask || (S.calm || 0) > 0) return false;
-  if ($('lesson-panel')?.classList.contains('show')) return false;
+  if (document.querySelector('#lesson-panel.show, .side-panel.show')) return false;
   return !inSafeZone(S.T.pos.x, S.T.pos.z);
 }
 function makeAlert() {
@@ -701,12 +758,7 @@ function bindHud() {
   setView(S.view);
   $('btn-quality').onclick = () => Perf.cycle();
   $('btn-today').onclick = () => { if (!S.battle && S.world) teleportTo(S.wilds.find(o => o.node.id === S.todayId) || S.wilds[0]); };
-  $('btn-lead').onclick = () => {
-    if (S.battle || S.team.length < 2) return;
-    const idx = ((parseInt(localStorage.getItem('t3d_lead') || '0', 10) || 0) + 1) % S.team.length;
-    localStorage.setItem('t3d_lead', String(idx));
-    setupLead();
-  };
+  $('btn-lead').onclick = () => { if (!S.battle) Bag.open(); };
   $('btn-region').onclick = () => $('region-pop').classList.toggle('show');
   $('btn-lessons').onclick = () => toggleLessons();
   $('lp-close').onclick = () => toggleLessons(false);
@@ -771,6 +823,7 @@ function toggleLessons(force) {
   const show = force ?? !p.classList.contains('show');
   p.classList.toggle('show', show);
   p.setAttribute('aria-hidden', show ? 'false' : 'true');
+  if (show) document.querySelectorAll('.side-panel.show').forEach(o => { o.classList.remove('show'); o.setAttribute('aria-hidden', 'true'); });
   if (show) { renderLessonList(); const cur = p.querySelector('.lp-item.today'); if (cur) cur.scrollIntoView({ block: 'center' }); }
 }
 function renderLessonList() {
@@ -802,6 +855,21 @@ function renderLessonList() {
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+/** Tìm tới 1 bạn cùng map: gần thì đi bộ, xa thì dịch chuyển tới cạnh bạn ấy */
+function goToRemote(r) {
+  if (S.battle || !S.world || !r) return;
+  const d = Math.hypot(r.pos.x - S.T.pos.x, r.pos.z - S.T.pos.z);
+  let pt = null;
+  for (const a of [0, 1.6, -1.6, 3.1, 0.8, -0.8]) {
+    const x = r.pos.x + Math.cos(a) * 2, z = r.pos.z + Math.sin(a) * 2;
+    if (S.world.isWalkable(x, z)) { pt = V(x, 0, z); break; }
+  }
+  if (!pt) pt = r.pos.clone().setY(0);
+  if (d < 25) { S.T.target = pt; S.marker.position.set(pt.x, H(pt.x, pt.z) + 0.06, pt.z); S.marker.material.opacity = 1; return; }
+  S.calm = Math.max(S.calm || 0, 4);
+  flash();
+  setTimeout(() => { placeAt(pt.x, pt.z); toast(`📍 Đã tới chỗ ${r.name}!`); }, 260);
+}
 function teleportTo(w) {
   if (S.battle || !w) return;
   toggleLessons(false); hideAsk();

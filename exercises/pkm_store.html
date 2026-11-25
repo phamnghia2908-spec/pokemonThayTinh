@@ -116,6 +116,8 @@
         .rank-gold::before   { background: var(--gold); }
         .rank-red::before    { background: var(--red); }
         .rank-orange::before { background: var(--orange); }
+        .rank-purple::before { background: #a35cff; }
+        .rank-rainbow::before { background: linear-gradient(90deg,#ff5f5f,#ffcb05,#3fd47a,#4fa8ff,#b56cff); }
 
         /* Đổ bóng icon động theo phẩm chất đồ */
         .icon-wrapper {
@@ -265,7 +267,9 @@
             { id: 'silver', name: 'Bạc',   bonus: 0.02, color: '#bdc3c7', priceMult: 1 },
             { id: 'gold',   name: 'Vàng',  bonus: 0.03, color: '#f1c40f', priceMult: 2.5 },
             { id: 'red',    name: 'Đỏ',    bonus: 0.04, color: '#e74c3c', priceMult: 5 },
-            { id: 'orange', name: 'Cam',   bonus: 0.05, color: '#f39c12', priceMult: 10 }
+            { id: 'orange', name: 'Cam',   bonus: 0.05, color: '#f39c12', priceMult: 10 },
+            { id: 'purple', name: 'Tím',   bonus: 0.06, color: '#a35cff', priceMult: 20 },
+            { id: 'rainbow', name: 'Cầu vồng', bonus: 0.07, color: '#ff5fa2', priceMult: 40 }
         ];
 
         const TYPES = [

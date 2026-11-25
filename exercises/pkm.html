@@ -6,7 +6,7 @@
 <title>Pokémon Town — Sảnh Chính</title>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:ital,wght@0,700;0,800;0,900;1,700&display=swap" rel="stylesheet">
 <!-- Toàn bộ giao diện nằm ở file CSS này. Muốn đổi màu/vị trí/kích thước chỉ cần sửa nó. -->
-<link rel="stylesheet" href="pkm_town.css">
+<link rel="stylesheet" href="pkm_town.css?v=20261123b">
 </head>
 <body>
 
@@ -160,7 +160,8 @@
 
         const SAVE_KEYS = [
             'pkm_inventory', 'pkm_global_exp', 'pkm_global_dv',
-            'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids', 'pkm_garden_state'
+            'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids', 'pkm_garden_state',
+            't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak'
         ];
 
         function updateProfileUI() {
@@ -246,7 +247,7 @@
 <!-- Logic thị trấn: di chuyển, chuyển khu vực, hộp thoại -->
 <script src="pkm_garden_tree.js"></script>
 <!-- Logic vườn (gộp từ pkm_garden cũ, đã đơn giản hóa) -->
-<script src="pkm.js"></script>
-<script src="pkm_town.js"></script>
+<script src="pkm.js?v=20261123b"></script>
+<script src="pkm_town.js?v=20261123b"></script>
 </body>
 </html>

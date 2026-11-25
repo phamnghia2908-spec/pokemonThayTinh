@@ -15,6 +15,7 @@ import { THREE, Core, shake } from './3d-core.js';
 import { Sfx } from './3d-sound.js';
 import { tween, wait, glow, sparkBurst, dust, popText, FXU } from './3d-skill.js';
 import { wildInfo } from './3d-wildlife.js';
+import { itemOf, getEquipped } from './3d-data-gear.js';
 
 const { ease } = FXU;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -115,8 +116,8 @@ export async function addCaught(id, chk) {
 }
 
 // ───────────────────────── Quả bóng 3D ─────────────────────────
-function makeBall(r) {
-  const red = new THREE.MeshLambertMaterial({ color: '#e8352b' });
+export function makeBall(r, topColor = '#e8352b') {
+  const red = new THREE.MeshLambertMaterial({ color: topColor });
   const white = new THREE.MeshLambertMaterial({ color: '#f5f5f2' });
   const black = new THREE.MeshLambertMaterial({ color: '#1b1b22' });
   const g = new THREE.Group();
@@ -140,7 +141,7 @@ function makeBall(r) {
   Core.scene.add(g);
   return { g, spin, lid, btnMat, core, mats: [red, white, black, btnMat, core.material] };
 }
-function disposeBall(b) {
+export function disposeBall(b) {
   Core.scene.remove(b.g);
   b.g.traverse(o => o.geometry && o.geometry.dispose());
   b.mats.forEach(m => m.dispose());
@@ -155,7 +156,8 @@ const noise = o => Sfx.synth && Sfx.synth.noise(o);
  */
 export async function throwBall({ from, target, success, fled, toward }) {
   const r = 0.3;
-  const B = makeBall(r);
+  const w = itemOf(getEquipped().weapon);            // ô Bóng đang mặc → màu nắp bóng
+  const B = makeBall(r, w ? w.rank.color : undefined);
   const T = target;
   const groundY = T.group.position.y;
   const tc = T.worldCenter(V());

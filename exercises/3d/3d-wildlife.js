@@ -61,6 +61,7 @@ export function pickSpecies(classNum) {
   const [id, r] = pool[0];
   return { id, rarity: r };
 }
+export const poolOf = classNum => POOLS[classNum] || POOLS['2'];
 export const speciesOf = classNum => (POOLS[classNum] || POOLS['2']).map(([id]) => id);
 
 /** CP & sao theo chỉ số gốc — giống hệt pkm_egg.js */

@@ -3,12 +3,73 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Pokémon 3D – Bản đồ</title>
+<title>Pokémon 3D – Thế giới</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
-<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS bỏ qua importmap đặt muộn) -->
+<!-- Mỗi lần sửa file 3d-*.js: đổi số ?v= bên dưới để điện thoại tải bản mới (không dùng bản cũ trong bộ nhớ đệm).
+     importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS bỏ qua importmap đặt muộn) -->
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+{
+ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "./3d-ball-swap.js": "./3d-ball-swap.js?v=20261125f1",
+  "./3d-battle.js": "./3d-battle.js?v=20261125f1",
+  "./3d-biomes.js": "./3d-biomes.js?v=20261125f1",
+  "./3d-capture.js": "./3d-capture.js?v=20261125f1",
+  "./3d-char-gear.js": "./3d-char-gear.js?v=20261125f1",
+  "./3d-char.js": "./3d-char.js?v=20261125f1",
+  "./3d-core.js": "./3d-core.js?v=20261125f1",
+  "./3d-data-actions.js": "./3d-data-actions.js?v=20261125f1",
+  "./3d-data-economy.js": "./3d-data-economy.js?v=20261125f1",
+  "./3d-data-gear.js": "./3d-data-gear.js?v=20261125f1",
+  "./3d-data-gym.js": "./3d-data-gym.js?v=20261125f1",
+  "./3d-data-rooms.js": "./3d-data-rooms.js?v=20261125f1",
+  "./3d-data-skills.js": "./3d-data-skills.js?v=20261125f1",
+  "./3d-data-world.js": "./3d-data-world.js?v=20261125f1",
+  "./3d-data.js": "./3d-data.js?v=20261125f1",
+  "./3d-game.js": "./3d-game.js?v=20261125f1",
+  "./3d-gif-decode.js": "./3d-gif-decode.js?v=20261125f1",
+  "./3d-gym.js": "./3d-gym.js?v=20261125f1",
+  "./3d-map.js": "./3d-map.js?v=20261125f1",
+  "./3d-online.js": "./3d-online.js?v=20261125f1",
+  "./3d-perf.js": "./3d-perf.js?v=20261125f1",
+  "./3d-pvp.js": "./3d-pvp.js?v=20261125f1",
+  "./3d-quickfight.js": "./3d-quickfight.js?v=20261125f1",
+  "./3d-room-classroom.js": "./3d-room-classroom.js?v=20261125f1",
+  "./3d-room-colors.js": "./3d-room-colors.js?v=20261125f1",
+  "./3d-room-kit.js": "./3d-room-kit.js?v=20261125f1",
+  "./3d-room-toys.js": "./3d-room-toys.js?v=20261125f1",
+  "./3d-skill-light.js": "./3d-skill-light.js?v=20261125f1",
+  "./3d-skill.js": "./3d-skill.js?v=20261125f1",
+  "./3d-social.js": "./3d-social.js?v=20261125f1",
+  "./3d-sound.js": "./3d-sound.js?v=20261125f1",
+  "./3d-sprites.js": "./3d-sprites.js?v=20261125f1",
+  "./3d-ui-actions.js": "./3d-ui-actions.js?v=20261125f1",
+  "./3d-ui-drawer.js": "./3d-ui-drawer.js?v=20261125f1",
+  "./3d-ui-rank.js": "./3d-ui-rank.js?v=20261125f1",
+  "./3d-ui-shop.js": "./3d-ui-shop.js?v=20261125f1",
+  "./3d-vocab-house.js": "./3d-vocab-house.js?v=20261125f1",
+  "./3d-weather.js": "./3d-weather.js?v=20261125f1",
+  "./3d-wildlife.js": "./3d-wildlife.js?v=20261125f1",
+  "./3d-world-ambient.js": "./3d-world-ambient.js?v=20261125f1",
+  "./3d-world-flora.js": "./3d-world-flora.js?v=20261125f1",
+  "./3d-world-grass.js": "./3d-world-grass.js?v=20261125f1",
+  "./3d-world-landmarks.js": "./3d-world-landmarks.js?v=20261125f1",
+  "./3d-world-layout.js": "./3d-world-layout.js?v=20261125f1",
+  "./3d-world-noise.js": "./3d-world-noise.js?v=20261125f1",
+  "./3d-world-open.js": "./3d-world-open.js?v=20261125f1",
+  "./3d-world-plaza.js": "./3d-world-plaza.js?v=20261125f1",
+  "./3d-world-sky.js": "./3d-world-sky.js?v=20261125f1",
+  "./3d-world-terrain.js": "./3d-world-terrain.js?v=20261125f1",
+  "./3d-world-weather.js": "./3d-world-weather.js?v=20261125f1",
+  "./3d-world.js": "./3d-world.js?v=20261125f1",
+  "../all-shared.js": "../all-shared.js?v=20261125f1",
+  "../pkm_sync_progress.js": "../pkm_sync_progress.js?v=20261125f1",
+  "./3d-skill-medium.js": "./3d-skill-medium.js?v=20261125f1",
+  "./3d-skill-heavy.js": "./3d-skill-heavy.js?v=20261125f1",
+  "./3d-skill-mega.js": "./3d-skill-mega.js?v=20261125f1"
+ }
+}
 </script>
 <script>
   // Hiện lỗi thật lên màn hình chờ (để chụp gửi khi máy học sinh không chạy được)
@@ -336,6 +397,112 @@ body.pvp #bt-cam { display: none; }
 .rc-btn svg { width: 22px; height: 22px; }
 .rc-btn small { font-weight: 700; opacity: .85; font-size: 12px; }
 .c-row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+
+/* ── Bạn bè & Chat · Túi Pokémon (3d-social.js) ── */
+.side-panel { position: fixed; z-index: 36; display: flex; flex-direction: column; background: rgba(11,26,46,.97);
+  box-shadow: 0 0 40px rgba(0,0,0,.45); transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+.side-panel.show { transform: none !important; }
+@media (orientation: portrait) { .side-panel { left: 0; right: 0; bottom: 0; height: 74%; border-radius: 20px 20px 0 0; transform: translateY(105%); } }
+@media (orientation: landscape) { .side-panel { top: 0; right: 0; bottom: 0; width: min(400px, 62%); padding-top: var(--sat); transform: translateX(105%); } }
+.sp-tabs { display: flex; gap: 6px; padding: 0 12px 8px; }
+.sp-tabs .dot { font-style: normal; background: #e5483b; color: #fff; border-radius: 9px; padding: 0 6px; margin-left: 4px; font-size: 11px; }
+.sp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--sab); }
+.sp-body .lp-list { flex: 1; overflow-y: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.sp-empty { padding: 24px 18px; text-align: center; color: #c9d6ee; font-weight: 700; font-size: 14px; line-height: 1.55; }
+.sp-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.sp-row img { width: 46px; height: 46px; image-rendering: pixelated; background: rgba(255,255,255,.08); border-radius: 50%; flex: none; }
+.sp-row .nm { flex: 1; min-width: 0; }
+.sp-row .nm b { display: block; font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-row .nm small { font-size: 11px; color: #c9d6ee; font-weight: 700; }
+.sp-row .nm i { font-style: normal; } .st-idle { color: #7ff0a8; } .st-in_match, .st-busy { color: #ffb4a8; }
+.sp-acts { display: flex; gap: 4px; flex: none; }
+.sp-a { width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.1); font-size: 17px; }
+.sp-a.fight { background: #e5483b; } .sp-a:disabled { opacity: .35; }
+.ch-log { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
+.ch-m { align-self: flex-start; max-width: 82%; background: #fff; color: #152238; border-radius: 4px 14px 14px 14px; padding: 6px 10px; font-weight: 700; font-size: 14px; word-break: break-word; }
+.ch-m small { display: block; font-size: 11px; font-weight: 900; color: #1d4f91; }
+.ch-m.me { align-self: flex-end; background: #d9f5ff; border-radius: 14px 4px 14px 14px; }
+.ch-m.priv { background: #ffe8a8; } .ch-m.priv small { color: #8a5a00; }
+.ch-quick { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; flex: none; scrollbar-width: none; }
+.ch-q { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; background: rgba(255,255,255,.12); font-weight: 800; font-size: 13px; }
+.ch-to { padding: 2px 14px; font-size: 12px; color: #c9d6ee; font-weight: 700; display: flex; align-items: center; gap: 6px; flex: none; }
+.ch-to b { color: #ffcb05; } .ch-to button { width: 24px; height: 24px; border-radius: 12px; background: rgba(255,255,255,.12); } .ch-to svg { width: 12px; height: 12px; }
+.ch-row { display: flex; gap: 8px; padding: 6px 12px 12px; flex: none; }
+.ch-row input { flex: 1; min-width: 0; height: 46px; border-radius: 23px; border: 0; padding: 0 16px; font-size: 16px; font-weight: 700; color: #152238; }
+.ch-row .r-btn { height: 46px; padding: 0 18px; }
+#btn-chat { position: fixed; right: calc(10px + var(--sar)); bottom: calc(66px + var(--sab)); height: 48px; min-width: 48px; border-radius: 24px; padding: 0 14px;
+  background: var(--navy); color: #fff; font-weight: 900; display: inline-flex; align-items: center; gap: 6px; z-index: 20; box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+#chat-badge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; border-radius: 10px; background: #e5483b; color: #fff; font-size: 11px; font-style: normal;
+  display: none; align-items: center; justify-content: center; padding: 0 5px; } #chat-badge.on { display: flex; }
+@media (orientation: portrait) { #btn-chat .lbl { display: none; } #btn-chat { padding: 0; width: 48px; justify-content: center; } }
+.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 0 12px 10px; overflow-y: auto; flex: 1; min-height: 0; align-content: start; }
+.bag-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px 6px; border-radius: 14px; background: rgba(255,255,255,.06);
+  border: 2px solid transparent; box-shadow: inset 0 -3px 0 var(--c); }
+.bag-card.sel { border-color: #ffcb05; background: rgba(255,203,5,.12); }
+.bag-card img { width: 64px; height: 64px; image-rendering: pixelated; }
+.bag-card b { font-size: 13px; font-weight: 900; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bag-card small { font-size: 10.5px; color: #c9d6ee; font-weight: 700; }
+.bag-st { color: #ffcb05; font-size: 11px; letter-spacing: 1px; }
+.bag-tag { position: absolute; top: 4px; left: 4px; font-style: normal; font-size: 10px; font-weight: 900; background: #3a4b66; border-radius: 8px; padding: 1px 6px; }
+.bag-tag.lead { background: #2fd07a; color: #06301a; }
+.bag-detail { flex: none; border-top: 1px solid rgba(255,255,255,.1); padding: 10px 12px 12px; }
+.bd-top { display: flex; gap: 10px; align-items: center; }
+.bd-top img { width: 64px; height: 64px; image-rendering: pixelated; background: rgba(255,255,255,.08); border-radius: 50%; flex: none; }
+.bd-top b { font-size: 16px; font-weight: 900; } .bd-top small { display: block; font-size: 12px; color: #c9d6ee; font-weight: 700; }
+.bd-stats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .bd-stats span { font-size: 11px; font-weight: 800; background: rgba(255,255,255,.1); border-radius: 8px; padding: 2px 7px; }
+.bd-btns { display: flex; gap: 6px; margin-top: 10px; } .bd-btns .r-btn { flex: 1; height: 42px; padding: 0 8px; font-size: 13px; }
+.bd-why { min-height: 16px; margin-top: 6px; font-size: 12px; font-weight: 800; color: #ffb4a8; text-align: center; }
+.r-btn.danger { background: #e5483b; color: #fff; } .r-btn:disabled { opacity: .45; }
+#sp-confirm { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(5,12,24,.6); padding: 20px; }
+#sp-confirm.show { display: flex; }
+#sp-confirm .card { background: #13253f; border-radius: 18px; padding: 18px; max-width: 340px; width: 100%; text-align: center; }
+#sp-confirm .r-lines { font-weight: 800; line-height: 1.5; margin-bottom: 14px; }
+#sp-confirm .c-row { display: flex; gap: 8px; } #sp-confirm .c-row .r-btn { flex: 1; padding: 0 10px; }
+
+/* ═════════ THẾ GIỚI MỞ ═════════ */
+#btn-menu.on { background: var(--gold); color: #3a2a00; }
+#hud-top { max-width: calc(100% - 190px); }
+.hud-sub { display: flex; gap: 10px; font-size: 11px; font-weight: 800; color: #dfe8f7; white-space: nowrap; overflow: hidden; }
+#hud-weather { font-size: 11px; }
+#mini { cursor: pointer; border-radius: 50%; }
+#btn-act { position: fixed; right: calc(10px + var(--sar)); bottom: calc(122px + var(--sab)); height: 48px; min-width: 48px; border-radius: 24px; padding: 0 14px;
+  background: var(--navy); color: #fff; font-weight: 900; display: inline-flex; align-items: center; gap: 6px; z-index: 20; box-shadow: 0 6px 16px rgba(0,0,0,.3); opacity: .75; }
+@media (orientation: portrait) { #btn-act .lbl { display: none; } #btn-act { width: 48px; padding: 0; justify-content: center; } #hud-top { max-width: calc(100% - 132px); } }
+.lp-zones { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.lp-z { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; background: rgba(255,255,255,.08); font-size: 12px; font-weight: 900; }
+.lp-z.on { background: #fff; color: #10203a; }
+#region-pop { grid-template-columns: repeat(2, 1fr); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 24px)); z-index: 60; padding: 12px; }
+#region-pop .rp-h { grid-column: 1 / -1; font-weight: 900; font-size: 16px; padding: 2px 4px 6px; }
+#region-pop .stay { grid-column: 1 / -1; align-items: center; background: rgba(255,255,255,.14); }
+/* thanh bên chức năng */
+.dw-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px calc(16px + var(--sab)); }
+.dw-sec { margin-bottom: 14px; }
+.dw-h { font-size: 11px; font-weight: 900; color: #ffd27a; letter-spacing: .5px; margin: 4px 2px 6px; }
+.dw-row { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,.07); min-height: 52px; }
+.dw-row .ic { font-size: 22px; width: 30px; text-align: center; flex: none; }
+.dw-row b { display: block; font-size: 14px; font-weight: 900; } .dw-row small { font-size: 11px; color: #c9d6ee; font-weight: 700; }
+.dw-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.dw-row:disabled { opacity: .55; cursor: default; }
+.dw-soon { flex: none; font-size: 10px; font-weight: 900; background: #3a4b66; color: #cfe0ff; padding: 3px 8px; border-radius: 9px; }
+.dw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dw-chip { height: 38px; padding: 0 14px; border-radius: 19px; background: rgba(255,255,255,.09); font-weight: 900; font-size: 13px; }
+.dw-chip.on { background: var(--gold); color: #3a2a00; }
+.dw-sub { font-size: 13px; font-weight: 900; margin: 10px 2px 6px; } .dw-sub small { font-weight: 700; color: #9fb2cc; font-size: 11px; }
+.dw-note { font-size: 11px; color: #9fb2cc; font-weight: 700; margin-top: 6px; line-height: 1.45; }
+.dw-zones { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.dw-zone { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.07); text-align: left; border-left: 4px solid var(--zc, #e8dcc4); }
+.dw-zone span { font-size: 18px; } .dw-zone b { font-size: 13px; font-weight: 900; } .dw-zone small { font-size: 11px; color: #c9d6ee; font-weight: 700; }
+/* bản đồ lớn */
+#bigmap { position: fixed; inset: 0; z-index: 65; display: none; align-items: center; justify-content: center; background: rgba(5,12,24,.7); padding: 10px; }
+#bigmap.show { display: flex; }
+.bm-card { background: #10223b; border-radius: 18px; padding: 12px; width: min(560px, 100%); max-height: 100%; overflow-y: auto; }
+.bm-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.bm-head b { font-size: 16px; } .bm-head small { flex: 1; font-size: 11px; color: #9fb2cc; font-weight: 700; min-width: 160px; }
+#bigmap-cv { width: 100%; aspect-ratio: 1; border-radius: 12px; display: block; }
+@media (orientation: landscape) and (max-height: 600px) { .bm-card { display: grid; grid-template-columns: auto 1fr; gap: 10px; width: min(820px, 100%); } #bigmap-cv { width: calc(100vh - 60px); } .bm-head { grid-column: 1 / -1; } }
+.bm-legend { display: flex; gap: 12px; font-size: 11px; font-weight: 800; color: #dfe8f7; margin: 8px 2px; }
+.bm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+#bigmap-zones { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; align-content: start; }
 </style>
 </head>
 <body>
@@ -346,25 +513,19 @@ body.pvp #bt-cam { display: none; }
 
 <div id="loading" class="show"><div class="spin"></div><div id="loading-msg">Đang khởi động 3D…</div></div>
 
-<!-- ═════════ HUD BẢN ĐỒ ═════════ -->
+<!-- ═════════ HUD THẾ GIỚI (luôn hiện: về, ☰, khu + tiến độ, bản đồ nhỏ, Pokémon đi cùng + Túi, hoạt động, chat, bài hôm nay) ═════════ -->
 <div id="hud-top" class="hud map-only">
-  <a id="btn-back" class="ibtn" href="pkm.html" aria-label="Về Hub">
+  <a id="btn-back" class="ibtn" href="../pkm.html" aria-label="Về thị trấn">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
   </a>
+  <button id="btn-menu" class="ibtn" aria-label="Mở thanh chức năng">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
   <div id="hud-titlebox" class="pill">
     <div id="hud-title">Đang tải…</div>
     <div class="prog"><div class="bar"><div id="hud-prog-fill"></div></div><span id="hud-prog-text"></span></div>
-    <div id="hud-weather"></div>
-    <div id="hud-online">Đang kết nối…</div>
+    <div class="hud-sub"><span id="hud-weather"></span><span id="hud-online">Đang kết nối…</span></div>
   </div>
-  <button id="btn-lessons" class="ibtn" aria-label="Danh sách bài">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>
-    <span class="lbl">Bài học</span>
-  </button>
-  <button id="btn-region" class="ibtn" aria-label="Chọn lớp">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
-    <span class="lbl">Lớp</span>
-  </button>
 </div>
 <div id="region-pop" class="map-only"></div>
 
@@ -375,6 +536,7 @@ body.pvp #bt-cam { display: none; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+  <div class="lp-zones" id="lp-zones" role="tablist" aria-label="Chọn khu"></div>
   <div class="lp-filters" role="group" aria-label="Lọc bài">
     <button class="lp-f on" data-f="all">Tất cả</button>
     <button class="lp-f" data-f="todo">Chưa làm</button>
@@ -384,36 +546,31 @@ body.pvp #bt-cam { display: none; }
 </div>
 
 <div id="hud-right" class="hud map-only">
-  <canvas id="mini" width="320" height="320" aria-label="Bản đồ nhỏ — chạm để đi tới"></canvas>
-  <div class="btn-col">
-    <button id="btn-high" class="ibtn" aria-label="Đổi góc nhìn: chéo / cao / thấp">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-      <span class="lbl" id="view-lbl">Góc chéo</span>
-    </button>
-    <button id="btn-quality" class="ibtn" aria-label="Chất lượng hình">HD</button>
-    <button id="btn-sound" class="ibtn" aria-label="Bật/tắt âm thanh">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path class="snd-on" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="snd-off" d="M16 9l6 6M22 9l-6 6"/></svg>
-    </button>
-    <button id="btn-stats" class="ibtn" aria-label="Thông số">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    </button>
-    <div class="lv-row" role="group" aria-label="Cấp độ câu hỏi">
-      <button class="lv-chip" data-lv="de">Dễ</button>
-      <button class="lv-chip" data-lv="trung_binh">TB</button>
-      <button class="lv-chip" data-lv="kho">Khó</button>
-    </div>
-  </div>
+  <canvas id="mini" width="320" height="320" aria-label="Bản đồ nhỏ — chạm để mở bản đồ lớn"></canvas>
 </div>
 
 <div id="hud-lead" class="hud pill map-only">
   <img id="lead-img" alt="">
   <div><div id="lead-name">—</div><div id="lead-sub"></div></div>
-  <button id="btn-lead">Đổi</button>
+  <button id="btn-lead" aria-label="Mở túi Pokémon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg> Túi</button>
 </div>
+<button id="btn-act" class="map-only" aria-label="Hoạt động">
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v6M8 22l4-8 4 8M6 11l6-2 6 2"/></svg>
+  <span class="lbl">Hoạt động</span>
+</button>
 <button id="btn-today" class="map-only" aria-label="Về bài hôm nay">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" style="vertical-align:-4px"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>
   <span class="lbl">Bài hôm nay</span>
 </button>
+<div id="bigmap" class="map-only" role="dialog" aria-label="Bản đồ thế giới">
+  <div class="bm-card">
+    <div class="bm-head"><b>🗺️ Bản đồ thế giới</b><small>Thế giới nối vòng — đi mãi về một hướng sẽ quay lại chỗ cũ</small>
+      <button class="ibtn" id="bigmap-close" aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <canvas id="bigmap-cv" width="720" height="720"></canvas>
+    <div class="bm-legend"><span><i style="background:#e5483b"></i>Bạn</span><span><i style="background:#ffcb05"></i>Bài hôm nay</span><span><i style="background:#7fdcff"></i>Cổng điện</span></div>
+    <div id="bigmap-zones"></div>
+  </div>
+</div>
 <div id="perf" class="hud pill map-only"></div>
 
 <!-- Thẻ hỏi trước khi đánh / qua cổng -->
@@ -479,19 +636,19 @@ body.pvp #bt-cam { display: none; }
 </div>
 
 <!-- Hạ tầng dùng chung với bản cũ (không sửa) -->
-<script src="global-config.js"></script>
-<script src="pkm_type_chart.js"></script>
+<script src="../global-config.js"></script>
+<script src="../pkm_type_chart.js"></script>
 <!-- online: socket.io (thiếu/bị chặn thì game vẫn chơi một mình) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
-<script src="pkm_score.js"></script>
-<script type="module" src="pkm_quiz.js"></script>
-<script type="module" src="pkm_sync_progress.js"></script>
+<script src="../pkm_score.js"></script>
+<script type="module" src="../pkm_quiz.js?v=20261125f1"></script>
+<script type="module" src="../pkm_sync_progress.js?v=20261125f1"></script>
 
-<script type="module" src="3d-map.js" onerror="__t3dShowErr('Không tải được 3d-map.js')"></script>
+<script type="module" src="./3d-game.js?v=20261125f1" onerror="__t3dShowErr('Không tải được 3d-game.js')"></script>
 <script>
   // Trình duyệt quá cũ (không có ES module / importmap) → báo rõ thay vì màn đen
   setTimeout(function () {
-    if (!window.__t3d) __t3dShowErr('Quá 20 giây chưa chạy được 3d-map.js (trình duyệt cũ hoặc mạng chặn cdn.jsdelivr.net / raw.githubusercontent.com)');
+    if (!window.__t3d) __t3dShowErr('Quá 25 giây chưa chạy được 3d-game.js (trình duyệt cũ hoặc mạng chặn cdn.jsdelivr.net / raw.githubusercontent.com)');
   }, 20000);
 </script>
 </body>

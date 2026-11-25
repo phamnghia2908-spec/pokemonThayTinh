@@ -26,6 +26,8 @@ const SAVE_KEYS = [
     'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids',
     'pkm_streak_days', 'pkm_last_play_date',
     'result_battle', 'pkm_skill_scores', 'pkm_garden_state',
+    // bản 3D: huy hiệu nhà thi đấu, tiến độ thi, nhân vật, quả, độ thân thiết
+    't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak',
 ];
 window.savePkmProgressToFirebase = async function () {
     const name = localStorage.getItem('trainerName') || 'trainer';

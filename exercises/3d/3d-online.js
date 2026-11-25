@@ -3,7 +3,8 @@
  *
  *  - Kết nối cùng server & cùng định danh "lớp|tên" với pkm_presence.js (trang cũ),
  *    nhưng KHÔNG chuyển trang khi ghép trận: trận 1 vs 1 diễn ra ngay trên bản đồ (3d-pvp.js).
- *  - Người chơi khác: trainer (1 khối hình gộp) + Pokémon đi cùng + tên; ⚔️ khi đang đấu.
+ *  - Người chơi khác: nhân vật chibi (đúng ngoại hình bạn ấy chọn, có dáng đi/chạy + hoạt động)
+ *    + Pokémon đi cùng + tên; ⚔️ khi đang đấu.
  *  - Cách B: bạn khác đánh quái → máy mình hiện con quái đó tại chỗ + phát lại chiêu / ném bóng.
  *  - Máy yếu (3d-perf.js): chỉ vẽ vài người gần nhất, có thể bỏ Pokémon đi cùng & hiệu ứng.
  *  - Server: pkm_world3d_server.js (sự kiện w3:*) + server.js (thách đấu / trận đấu như cũ).
@@ -13,9 +14,12 @@ import { THREE, Core } from './3d-core.js';
 import { PkmSprite } from './3d-sprites.js';
 import { playSkill, popText, glow, tween } from './3d-skill.js';
 import { throwBall } from './3d-capture.js';
-import { mergeColored, P } from './3d-biomes.js';
 import { Perf } from './3d-perf.js';
 import { Sfx } from './3d-sound.js';
+import { sayOn } from './3d-social.js';
+import { Chibi, emote } from './3d-char.js';
+import { dressChibi } from './3d-char-gear.js';
+import { gearFromLook } from './3d-data-gear.js';
 
 const SERVER_URL = window.PKM_SERVER_URL || 'https://server-battle.onrender.com';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -24,23 +28,10 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const STATUS_TXT = { idle: 'Đang rảnh', busy: 'Đang bận', searching: 'Đang tìm trận', in_match: 'Đang đấu' };
 const skillType = id => (/^([a-z]+)_(light|medium|heavy)$/.exec(id || '') || [])[1] || 'normal';
 
-// ───────────────────────── Trainer của người khác (1 khối hình) ─────────────────────────
-const SHIRTS = ['#e5483b', '#3fa6ff', '#2fd07a', '#ffb02e', '#a35cff', '#ff6fb5', '#1fc8c8', '#7c8cff'];
-const GEO_CACHE = new Map();
-function trainerGeo(color) {
-  if (GEO_CACHE.has(color)) return GEO_CACHE.get(color);
-  const g = mergeColored([
-    P(new THREE.CylinderGeometry(0.3, 0.28, 0.55, 7), '#2b3a67', [0, 0.3, 0]),
-    P(new THREE.CylinderGeometry(0.32, 0.38, 0.8, 7), color, [0, 0.95, 0]),
-    P(new THREE.SphereGeometry(0.3, 8, 6), '#f6d3b3', [0, 1.6, 0]),
-    P(new THREE.SphereGeometry(0.32, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), color, [0, 1.65, 0]),
-    P(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 7), '#333', [0, 1.66, 0.3]),
-    P(new THREE.BoxGeometry(0.4, 0.45, 0.2), '#f2c14e', [0, 1.0, -0.35]),
-  ]);
-  GEO_CACHE.set(color, g);
-  return g;
-}
-const TRAINER_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// ───────────────────────── Người chơi khác ─────────────────────────
+const PICK_GEO = new THREE.CylinderGeometry(0.45, 0.45, 1.8, 8);
+const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
+const LOOP_EMO = { sing: ['note', 0.6, 1.9], sleep: ['zzz', 1.1, 1.0], dance: ['star', 1.4, 1.6] };
 const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 
 function textSprite(lines, { w = 320, h = 96, bg = 'rgba(11,26,46,.78)' } = {}) {
@@ -63,9 +54,18 @@ class Remote {
   constructor(m, ctx) {
     this.ctx = ctx;
     Object.assign(this, { sid: m.sid, playerId: m.playerId, name: m.name, className: m.className, pkmId: m.pkmId, status: m.status || 'idle' });
-    this.pos = V(m.x, 0, m.z); this.goal = this.pos.clone(); this.ry = m.ry || 0; this.walkT = 0;
+    const [lx, lz] = ctx.toLocal(m.x, m.z);
+    this.pos = V(lx, 0, lz); this.goal = this.pos.clone(); this.ry = m.ry || 0; this.walkT = 0;
     this.group = new THREE.Group();
-    this.body = new THREE.Mesh(trainerGeo(SHIRTS[hash(m.playerId) % SHIRTS.length]), TRAINER_MAT);
+    // nhân vật chibi (máy bạn khác: vật liệu nhẹ) — chưa gửi ngoại hình (bản cũ) thì tạo ngẫu nhiên theo tên
+    const h = hash(m.playerId);
+    this.char = new Chibi(m.look || { g: h % 2 ? 'f' : 'm', skin: h % 3, hair: (h >> 2) % 4, style: (h >> 4) % 3 }, { lite: true, shadow: Perf.tier !== 'xlow' && Perf.tier !== 'low' });
+    this.group.add(this.char.group);
+    if (m.look && m.look.eq) dressChibi(this.char, gearFromLook(m.look.eq), true);
+    this.act = m.act || null; this.emoT = 0; this.lastPos = this.pos.clone();
+    if (this.act) this.char.play(this.act);
+    // khối chạm (ẩn) để bấm vào bạn
+    this.body = new THREE.Mesh(PICK_GEO, PICK_MAT); this.body.position.y = 0.85;
     this.body.userData.remote = this;
     this.group.add(this.body);
     this.tag = textSprite([{ text: this.name }, { text: 'Lớp ' + (this.className || '?'), font: '700 22px system-ui, sans-serif', color: '#ffd27a' }], { w: 300, h: 100 });
@@ -98,9 +98,12 @@ class Remote {
     const H = this.ctx.heightAt;
     this.pos.y = H(this.pos.x, this.pos.z);
     this.group.position.copy(this.pos);
-    this.group.position.y += this.moving ? Math.abs(Math.sin(this.walkT)) * 0.08 : 0;
-    this.body.rotation.y = this.ry;
+    if (this.act === 'swim' && this.ctx.waterY != null && this.pos.y < this.ctx.waterY) this.group.position.y = this.ctx.waterY;
+    this.char.group.rotation.y = this.ry;
   }
+  /** Bạn ấy làm hoạt động (null = thôi) */
+  setAct(a) { this.act = a; this.char.play(a); }
+  setLook(l) { if (!l) return; this.char.setLook(l); dressChibi(this.char, gearFromLook(l.eq), true); }
   update(dt, show, showLead) {
     if (this.inPvp) show = false;                  // đang đấu với mình: trận đấu đã vẽ Pokémon của bạn ấy
     this.group.visible = show;
@@ -113,6 +116,15 @@ class Remote {
     }
     this.moving = d > 0.08; if (this.moving) this.walkT += dt * 12;
     this.place();
+    // dáng đi/chạy theo tốc độ thật; đi là thôi hoạt động lặp (trừ bơi)
+    const sp = dt > 0 ? Math.hypot(this.pos.x - this.lastPos.x, this.pos.z - this.lastPos.z) / dt : 0;
+    this.lastPos.copy(this.pos);
+    if (show) {
+      const swim = this.act === 'swim' && this.ctx.waterY != null && this.ctx.heightAt(this.pos.x, this.pos.z) < this.ctx.waterY - 0.1;
+      this.char.update(dt, Math.min(sp, 7), swim);
+      const e = LOOP_EMO[this.act];
+      if (e && this.ctx.fxAllowed()) { this.emoT -= dt; if (this.emoT <= 0) { this.emoT = e[1]; emote(Core.scene, V(this.pos.x, this.group.position.y + e[2], this.pos.z), e[0], 0.32); } }
+    }
     // Pokémon đi cùng: theo sau trainer, hoặc đứng trước con quái khi đang đánh
     showLead = showLead && !this.inPvp;            // đang đấu với mình: Pokémon của bạn ấy do 3d-pvp.js vẽ
     if (show && showLead) this.ensureLead(); else if (this.lead && !show) this.lead.group.visible = false;
@@ -141,7 +153,8 @@ class Remote {
     this.icon.visible = true;
     if (!this.ctx.fxAllowed()) return;
     const g = new PkmSprite(f.wid, { scale: f.kind === 'boss' ? 1.4 : f.kind === 'lesson' ? 1 : 0.75 });
-    g.group.position.set(f.x, this.ctx.heightAt(f.x, f.z), f.z);
+    const [fx, fz] = this.ctx.toLocal(f.x, f.z);
+    g.group.position.set(fx, this.ctx.heightAt(fx, fz), fz);
     Core.scene.add(g.group);
     g.load(80).then(() => { if (!late) glow(g.worldCenter(V()), new THREE.Color('#ffffff'), 1.6, 0.4, { grow: 1.5 }); });
     this.ghost = g;
@@ -171,7 +184,8 @@ class Remote {
     if (silent) { Core.scene.remove(g.group); return; }
     this.queue = this.queue.then(() => tween(0.5, k => g.setOpacity(1 - k)).then(() => Core.scene.remove(g.group)));
   }
-  dispose() { this.endFight(true); this.dropLead(); Core.scene.remove(this.group); }
+  say(text, priv) { sayOn(this.group, text, 2.95, { priv }); }
+  dispose() { this.endFight(true); this.dropLead(); this.char.dispose(); Core.scene.remove(this.group); }
 }
 
 // ───────────────────────── Kết nối + API ─────────────────────────
@@ -179,6 +193,9 @@ export const Online = {
   socket: null, ok: false, map: null, sid: null,
   remotes: new Map(),
   heightAt: () => 0,
+  // thế giới nối vòng: toạ độ gửi đi là canon, toạ độ nhận về đổi sang bản sao gần mình (3d-game.js gán lại)
+  toWire: (x, z) => [x, z],
+  toLocal: (x, z) => [x, z],
   name: localStorage.getItem('trainerName') || 'Ẩn danh',
   className: localStorage.getItem('trainerClass') || null,
   get playerId() { return `${this.className || '?'}|${this.name}`; },
@@ -201,11 +218,16 @@ export const Online = {
     s.on('disconnect', () => { this.ok = false; this.status('Mất kết nối — đang thử lại…'); });
     s.on('presence:replaced', () => { this.emit('toast', 'Tài khoản này vừa mở ở thiết bị/tab khác.'); });
     // thế giới 3D
-    s.on('w3:enter', m => { if (m.playerId !== this.playerId) this.add(m); this.count(); });
-    s.on('w3:leave', d => { const r = this.bySid(d.sid); if (r) { r.dispose(); this.remotes.delete(r.playerId); } this.count(); });
-    s.on('w3:tick', arr => arr.forEach(([sid, x, z, ry]) => { const r = this.bySid(sid); if (r) { r.goal.set(x, 0, z); r.ry = ry; } }));
-    s.on('w3:status', d => { const r = this.bySid(d.sid); if (r) r.setStatus(d.status); });
+    s.on('w3:enter', m => { if (m.playerId !== this.playerId) this.add(m); this.count(); this.emit('roster'); });
+    s.on('w3:leave', d => { const r = this.bySid(d.sid); if (r) { r.dispose(); this.remotes.delete(r.playerId); } this.count(); this.emit('roster'); });
+    s.on('w3:tick', arr => arr.forEach(([sid, x, z, ry]) => { const r = this.bySid(sid); if (r) { const [lx, lz] = this.toLocal(x, z); r.goal.set(lx, 0, lz); r.ry = ry; } }));
+    s.on('w3:status', d => { const r = this.bySid(d.sid); if (r) r.setStatus(d.status); this.emit('roster'); });
+    // chat trong map (3d-social.js vẽ bong bóng + lịch sử)
+    s.on('w3:chat', m => this.emit('chat', m));
+    s.on('w3:chat_err', d => this.emit('toast', ({ fast: 'Gửi chậm lại chút nhé!', limit: 'Bạn nhắn nhiều quá, nghỉ 1 phút nhé.', gone: 'Bạn ấy đã rời map.' })[d.reason] || 'Chưa gửi được tin nhắn.'));
     s.on('w3:avatar', d => { const r = this.bySid(d.sid); if (r) r.setAvatar(d.pkmId); });
+    s.on('w3:act', d => { const r = this.bySid(d.sid); if (r) r.setAct(d.a || null); });
+    s.on('w3:look', d => { const r = this.bySid(d.sid); if (r) r.setLook(d.look); });
     s.on('w3:fx', d => {
       const r = this.bySid(d.sid); if (!r) return;
       if (d.k === 'start') r.startFight(d);
@@ -223,7 +245,7 @@ export const Online = {
     s.on('challenge:error', d => this.emit('toast', ({ busy: 'Bạn ấy đang bận mất rồi!', offline: 'Bạn ấy không còn online.', already_pending: 'Bạn ấy đang có lời mời khác.', self_busy: 'Bạn đang trong trận.', too_fast: 'Gửi nhanh quá, thử lại sau.' })[d.reason] || 'Không gửi được lời mời.'));
     // trận 1 vs 1 → 3d-pvp.js xử lý
     s.on('match:found', d => { sessionStorage.setItem('t3d_room', d.roomId); this.emit('match', d); });
-    ['match:cancelled', 'battle:start', 'state:update', 'round:result', 'battle:end',
+    ['match:cancelled', 'battle:start', 'state:update', 'round:result', 'battle:end', 'pvp:guard',
       'opponent:disconnected', 'opponent:reconnected', 'room:rejoin_ok', 'room:rejoin_failed']
       .forEach(ev => s.on(ev, d => this.emit(ev, d)));
     window.addEventListener('pagehide', () => { if (s.connected && !sessionStorage.getItem('t3d_room')) s.emit('presence:bye'); });
@@ -238,7 +260,8 @@ export const Online = {
   rejoin() {
     const s = this.socket; if (!s || !s.connected || !this.map) return;
     const p = this._pos || V();
-    s.emit('w3:join', { map: this.map, x: p.x, z: p.z, ry: 0, pkmId: this.pkmId }, res => {
+    const [wx, wz] = this.toWire(p.x, p.z);
+    s.emit('w3:join', { map: this.map, x: wx, z: wz, ry: 0, pkmId: this.pkmId, look: this.look || undefined }, res => {
       if (!res || !res.ok) {
         if (res && res.reason === 'no_hello') setTimeout(() => this.rejoin(), 600);
         else this.status(res && res.reason === 'full' ? 'Map đông quá — đang chơi một mình' : 'Chơi một mình');
@@ -247,7 +270,7 @@ export const Online = {
       this.sid = res.you.sid;
       this.clear();
       res.members.forEach(m => this.add(m));
-      this.count();
+      this.count(); this.emit('roster');
     });
     const room = sessionStorage.getItem('t3d_room');
     if (room) s.emit('room:rejoin', { roomId: room, playerId: this.playerId });
@@ -269,7 +292,8 @@ export const Online = {
       const lp = this._last || (this._last = V(1e9, 0, 0));
       if (this._mt > 0.12 && (Math.hypot(me.x - lp.x, me.z - lp.z) > 0.15 || Math.abs(ry - (this._lry ?? 1e9)) > 0.2)) {
         this._mt = 0; lp.copy(me); this._lry = ry;
-        s.emit('w3:move', { x: Math.round(me.x * 10) / 10, z: Math.round(me.z * 10) / 10, ry: Math.round(ry * 10) / 10 });
+        const [wx, wz] = this.toWire(me.x, me.z);
+        s.emit('w3:move', { x: Math.round(wx * 10) / 10, z: Math.round(wz * 10) / 10, ry: Math.round(ry * 10) / 10 });
       }
     }
     if (!this.remotes.size) return;
@@ -283,8 +307,16 @@ export const Online = {
     const hit = raycaster.intersectObjects(meshes, false)[0];
     return hit ? hit.object.userData.remote : null;
   },
+  chat(text, to) { const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:chat', { text, to: to || undefined }); },
   setBusy(v) { this.busy = !!v; const s = this.socket; if (s && s.connected) s.emit('presence:status', { busy: this.busy }); },
-  fx(o) { const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:fx', o); },
+  fx(o) {
+    const s = this.socket; if (!(s && s.connected && this.sid)) return;
+    if (o.x != null) { const [wx, wz] = this.toWire(o.x, o.z); o = { ...o, x: wx, z: wz }; }
+    s.emit('w3:fx', o);
+  },
+  /** Hoạt động của mình (null = thôi) → bạn ở gần thấy */
+  act(a) { if (a === this._act) return; this._act = a; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:act', { a: a || null }); },
+  setLook(l) { this.look = l; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:look', l); },
   avatar(pkmId) { this.pkmId = pkmId; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:avatar', { pkmId }); },
   challenge(r) { const s = this.socket; if (s && s.connected) s.emit('challenge:send', { toPlayerId: r.playerId, message: 'Đấu 1 vs 1 trên bản đồ 3D nhé!' }); },
 

@@ -14,6 +14,8 @@ import { pokeInfo, getPassed } from './3d-data.js';
 
 import { catchCheck, spendDV, addCaught, throwBall, fleeChance, MAX_THROWS } from './3d-capture.js';
 import { RARITY } from './3d-wildlife.js';
+import { gearBonus } from './3d-data-gear.js';
+import { LESSON_DV_MULT, NEW_LESSON_DV } from './3d-data-economy.js';
 
 const MIN_QUESTIONS = 8;     // số câu tối thiểu để xét hoàn thành bài (quái hạ sau 8–10 lượt)
 const $ = id => document.getElementById(id);
@@ -24,18 +26,9 @@ function calcStats(pkm, isEnemy) {
   const s = pkm.baseStats || {};
   let hp = parseInt(s.hp) || 20, atk = parseInt(s.atk) || 20, def = parseInt(s.def) || 15, sAtk = parseInt(s.sAtk) || 20;
   if (!isEnemy) {
-    let eq = {};
-    try { eq = JSON.parse(localStorage.getItem('pkm_equipped')) || {}; } catch (e) { /* */ }
-    const rank = { silver: 0.02, gold: 0.03, red: 0.04, orange: 0.05 };
-    let bA = 0, bD = 0, bH = 0, bS = 0;
-    Object.values(eq).forEach(id => {
-      const [type, r] = String(id).split('_'); const b = rank[r] || 0;
-      if (type === 'weapon' || type === 'gloves') { bA += b; bS += b; }
-      else if (type === 'armor' || type === 'earring') bD += b;
-      else if (type === 'helmet' || type === 'shoes') bH += b;
-      else if (type === 'cloak' || type === 'belt') bS += b;
-    });
-    atk = Math.floor(atk * (1 + bA)); sAtk = Math.floor(sAtk * (1 + bS)); def = Math.floor(def * (1 + bD)); hp = Math.floor(hp * (1 + bH));
+    // trang phục: 1 cách tính chung (3d-data-gear.js)
+    const g = gearBonus();
+    atk = Math.floor(atk * (1 + g.atk)); sAtk = Math.floor(sAtk * (1 + g.sAtk)); def = Math.floor(def * (1 + g.def)); hp = Math.floor(hp * (1 + g.hp));
     if (localStorage.getItem('pkm_team_buff') === 'active') {
       atk = Math.floor(atk * 1.05); sAtk = Math.floor(sAtk * 1.05); def = Math.floor(def * 1.05); hp = Math.floor(hp * 1.05);
     }
@@ -46,8 +39,11 @@ function calcStats(pkm, isEnemy) {
 }
 
 const PICK_SECONDS = 3;       // thời gian chọn chiêu (giống pkm_skill_aoe)
-const MEDIUM_COOLDOWN = 2;    // chiêu vừa: nghỉ 2 lượt sau khi dùng
-const HEAVY_STREAK = 3;       // chiêu nặng: cần đúng 3 câu liên tiếp
+import { TIER_RULES, TIER_ORDER } from './3d-data-skills.js';
+const MEDIUM_COOLDOWN = TIER_RULES.medium.cooldown ?? 2;   // chiêu vừa: nghỉ N lượt sau khi dùng
+const HEAVY_STREAK = TIER_RULES.heavy.streak ?? 3;         // chiêu nặng: cần đúng N câu liên tiếp
+const MEGA_STREAK = TIER_RULES.mega.streak ?? 5;           // chiêu mega: cần đúng N câu liên tiếp…
+const MEGA_PER_BATTLE = TIER_RULES.mega.perBattle ?? 1;    // …và mỗi trận dùng tối đa N lần
 
 // Hệ số theo chiêu (chiêu mạnh hơn một chút để vẫn hạ quái đúng khoảng lượt)
 // 5 chiêu mạnh NGANG NHAU (chọn theo sở thích, không thiệt) → hạ quái đúng khoảng lượt
@@ -71,7 +67,8 @@ export function addReward(exp, dv) {
 function boostResult(result) {
   if (!result) return { exp: 0, dv: 0 };
   const m = rewardMult().total;
-  const exp = Math.round((result.bonusEXP || 0) * (m - 1)), dv = Math.round((result.bonusDV || 0) * (m - 1));
+  // học bài: DV nhân thêm LESSON_DV_MULT (3d-data-economy.js); KN giữ như cũ
+  const exp = Math.round((result.bonusEXP || 0) * (m - 1)), dv = Math.round((result.bonusDV || 0) * (m * LESSON_DV_MULT - 1));
   addReward(exp, dv);
   return { exp, dv };
 }
@@ -309,13 +306,14 @@ export class Battle {
   }
   pool() {
     const shared = SKILL_LIST.find(k => k.id === this.roundShared) || SKILL_LIST[0];
-    const order = { light: 0, medium: 1, heavy: 2 };
-    const own = [...(this.typeSkills || [])].sort((a, b) => (order[a.tier] ?? 0) - (order[b.tier] ?? 0));
+    const own = [...(this.typeSkills || [])].sort((a, b) => (TIER_ORDER[a.tier] ?? 0) - (TIER_ORDER[b.tier] ?? 0));
     return [...own, { ...shared, short: 'Chiêu chung · ' + shared.short }];
   }
   lockReason(k) {
     if (k.tier === 'medium' && (this.cd[k.id] || 0) > 0) return `Hồi chiêu ${this.cd[k.id]} lượt`;
     if (k.tier === 'heavy' && (this.streak || 0) < HEAVY_STREAK) return `Cần ${HEAVY_STREAK} câu đúng liên tiếp (${this.streak || 0}/${HEAVY_STREAK})`;
+    if (k.tier === 'mega' && (this.megaUsed || 0) >= MEGA_PER_BATTLE) return 'Đã dùng trong trận này';
+    if (k.tier === 'mega' && (this.streak || 0) < MEGA_STREAK) return `Cần ${MEGA_STREAK} câu đúng liên tiếp (${this.streak || 0}/${MEGA_STREAK})`;
     return '';
   }
   available() { return this.pool().filter(k => !this.lockReason(k)).map(k => k.id); }
@@ -324,6 +322,7 @@ export class Battle {
     const k = this.pool().find(x => x.id === id);
     if (k?.tier === 'medium') this.cd[id] = MEDIUM_COOLDOWN + 1;   // +1 vì cuối lượt này đã trừ 1
     if (k?.tier === 'heavy') this.streak = 0;
+    if (k?.tier === 'mega') { this.streak = 0; this.megaUsed = (this.megaUsed || 0) + 1; }
   }
   endRoundCooldown() { Object.keys(this.cd).forEach(id => { this.cd[id] = Math.max(0, this.cd[id] - 1); }); }
   pickSkill() {
@@ -497,9 +496,9 @@ export class Battle {
     if (acc >= 80 && this.total >= Math.min(MIN_QUESTIONS, this.hits)) {
       passed.push(mission.id);
       localStorage.setItem('pkm_passed_maps', JSON.stringify(passed));
-      addReward(5, 5);
-      result.bonusEXP = (result.bonusEXP || 0) + 5; result.bonusDV = (result.bonusDV || 0) + 5;
-      result.breakdown.unshift({ type: 'new_lesson', exp: 5, dv: 5, accuracy: acc });
+      addReward(5, NEW_LESSON_DV);
+      result.bonusEXP = (result.bonusEXP || 0) + 5; result.bonusDV = (result.bonusDV || 0) + NEW_LESSON_DV;
+      result.breakdown.unshift({ type: 'new_lesson', exp: 5, dv: NEW_LESSON_DV, accuracy: acc });
     } else {
       result.breakdown.unshift({ type: 'new_lesson_failed', accuracy: acc, requiredAccuracy: 80 });
     }

@@ -15,6 +15,8 @@ window.GearSystem = {
         { id: 'gold',   name: 'Vàng', bonus: 0.03, color: '#f1c40f', priceMult: 2.5 },
         { id: 'red',    name: 'Đỏ',   bonus: 0.04, color: '#e74c3c', priceMult: 5   },
         { id: 'orange', name: 'Cam',  bonus: 0.05, color: '#f39c12', priceMult: 10  },
+        { id: 'purple', name: 'Tím',  bonus: 0.06, color: '#a35cff', priceMult: 20  },
+        { id: 'rainbow', name: 'Cầu vồng', bonus: 0.07, color: '#ff5fa2', priceMult: 40 },
     ],
 
     TYPES: [
@@ -255,13 +257,29 @@ window.GearSystem = {
                 <stop offset="0%" stop-color="#ffb840"/>
                 <stop offset="100%" stop-color="#c05000"/>
             </linearGradient>
+            <linearGradient id="pv_w" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d2a8ff"/>
+                <stop offset="100%" stop-color="#5b2a9e"/>
+            </linearGradient>
+            <linearGradient id="rb_w" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ff5f5f"/>
+                <stop offset="25%" stop-color="#ffcb05"/>
+                <stop offset="50%" stop-color="#3fd47a"/>
+                <stop offset="75%" stop-color="#4fa8ff"/>
+                <stop offset="100%" stop-color="#b56cff"/>
+            </linearGradient>
         </defs>`,
 
     // =============================================
     // HÀM TẠO SVG ICON
     // =============================================
     getIcon(typeId, rankId, size = 64) {
-        const iconContent = this.ICONS[`${typeId}_${rankId}`] || '';
+        let iconContent = this.ICONS[`${typeId}_${rankId}`] || '';
+        // Tím / Cầu vồng: dùng hình hạng Cam, đổi màu
+        if (!iconContent && (rankId === 'purple' || rankId === 'rainbow')) {
+            const g = rankId === 'purple' ? 'pv_w' : 'rb_w', st = rankId === 'purple' ? '#5b2a9e' : '#7a3cc8';
+            iconContent = (this.ICONS[`${typeId}_orange`] || '').replace(/ov_w/g, g).replace(/#c05000|#f39c12|#603000|#ff8c00/gi, st);
+        }
         return `
             <svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
                 ${this.SVG_DEFS}
@@ -286,6 +304,8 @@ window.GearSystem = {
             gold:   '#f1c40f',
             red:    '#e74c3c',
             orange: '#f39c12',
+            purple: '#a35cff',
+            rainbow: '#ff5fa2',
         };
 
         const color = rankColors[item.rankId] || '#fff';
@@ -361,6 +381,8 @@ window.GearSystem = {
         .rank-gold   { border-top-color: #f1c40f !important; }
         .rank-red    { border-top-color: #e74c3c !important; }
         .rank-orange { border-top-color: #f39c12 !important; }
+        .rank-purple { border-top-color: #a35cff !important; }
+        .rank-rainbow { border-top-color: #ff5fa2 !important; }
     `,
 
     // =============================================
@@ -372,17 +394,19 @@ window.GearSystem = {
 
     getEquippedBonus() {
         const equipped  = JSON.parse(localStorage.getItem('pkm_equipped')) || {};
-        let bonusAtk = 0, bonusDef = 0, bonusHP = 0;
-
+        let bonusAtk = 0, bonusDef = 0, bonusHP = 0, bonusSAtk = 0;
+        // cùng cách tính với trận đấu (pkm_battle.js, 3d-data-gear.js): Bóng/Găng tay cộng cả Kỹ năng
         Object.values(equipped).forEach(id => {
             const item = this.getItem(id);
             if (!item) return;
-            if (item.stat === 'atk') bonusAtk += item.bonus;
-            if (item.stat === 'def') bonusDef += item.bonus;
-            if (item.stat === 'hp')  bonusHP  += item.bonus;
+            const t = item.typeId;
+            if (t === 'weapon' || t === 'gloves') { bonusAtk += item.bonus; bonusSAtk += item.bonus; }
+            else if (t === 'armor' || t === 'earring') bonusDef += item.bonus;
+            else if (t === 'helmet' || t === 'shoes') bonusHP += item.bonus;
+            else if (t === 'cloak' || t === 'belt') bonusSAtk += item.bonus;
         });
 
-        return { bonusAtk, bonusDef, bonusHP };
+        return { bonusAtk, bonusDef, bonusHP, bonusSAtk };
     },
 
     injectCSS() {

@@ -73,14 +73,15 @@ export function initCore(canvas) {
   return Core;
 }
 
-export function setQuality(q) {
+export function setQuality(q, maxPR) {
   Core.quality = q;
+  Core.maxPR = maxPR;
   applyPixelRatio();
 }
 function applyPixelRatio() {
   const dpr = window.devicePixelRatio || 1;
-  const pr = Core.quality === 'high' ? Math.min(dpr, 2) : Core.quality === 'mid' ? Math.min(dpr, 1.5) : Math.min(dpr, 1);
-  Core.renderer.setPixelRatio(pr);
+  const cap = Core.maxPR ?? (Core.quality === 'high' || Core.quality === 'ultra' ? 2 : Core.quality === 'mid' ? 1.5 : Core.quality === 'xlow' ? 0.75 : 1);
+  Core.renderer.setPixelRatio(Math.min(dpr, cap));
 }
 
 export function resize() {

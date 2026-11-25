@@ -103,10 +103,9 @@
   const dlgStation = id => openDlg(STATIONS[id]);
 
   // Bản đồ thế giới: hỏi mỗi lần — bản 3D mới hay bản 2D cũ
-  const dlgMap = () => openDlg({ icon: '🗺️', name: 'Bản đồ thế giới', en: 'Which World Map do you want to play?', vn: 'Bạn muốn vào bản đồ nào?',
-    choices: [{ en: 'A. 3D World Map', vn: 'Bản đồ 3D — đi lại, bắt Pokémon, gặp bạn bè', href: '3d-map.html', cls: 'confirm' },
-      { en: 'B. Classic 2D Map', vn: 'Bản đồ 2D như cũ — nhẹ, hợp máy yếu', href: 'pkm_map.html' },
-      stay('Không, ở lại thị trấn')] });
+  const dlgMap = () => openDlg({ icon: '🗺️', name: 'Bản đồ thế giới', en: 'Choose your World Map: 3D or 2D?', vn: 'Chọn bản đồ: 3D hay 2D?',
+    choices: [{ en: 'A. 3D World Map', vn: 'Bản đồ 3D — đi lại, bắt Pokémon, gặp bạn bè', href: '3d/3d-game.html', cls: 'confirm' },
+      { en: 'B. Classic 2D Map', vn: 'Bản đồ 2D như cũ — nhẹ, hợp máy yếu', href: 'pkm_map.html' }] });
   const dlgDoor = () => openDlg({ icon: '🚪', name: 'Cổng Ra', en: 'Do you want to see your results, or exit the game?', vn: 'Bạn muốn xem kết quả, hay thoát trò chơi?',
     choices: [{ en: 'A. See Results', vn: 'Xem kết quả', href: 'pkm_results.html', cls: 'confirm' },
       { en: 'B. Exit Game', vn: 'Thoát trò chơi', cls: 'danger', fn: () => { closeDlg(); if (window.__pkmGoExit) window.__pkmGoExit(); else location.href = '../index.html'; } }] });

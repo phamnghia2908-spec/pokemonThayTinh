@@ -19,7 +19,9 @@ const RANKS = [
     { id: 'silver', n: 'Bạc', b: 0.02, c: '#bdc3c7', priceMult: 1 }, 
     { id: 'gold', n: 'Vàng', b: 0.03, c: '#f1c40f', priceMult: 2.5 }, 
     { id: 'red', n: 'Đỏ', b: 0.04, c: '#e74c3c', priceMult: 5 }, 
-    { id: 'orange', n: 'Cam', b: 0.05, c: '#f39c12', priceMult: 10 }
+    { id: 'orange', n: 'Cam', b: 0.05, c: '#f39c12', priceMult: 10 },
+    { id: 'purple', n: 'Tím', b: 0.06, c: '#a35cff', priceMult: 20 },
+    { id: 'rainbow', n: 'Cầu vồng', b: 0.07, c: '#ff5fa2', priceMult: 40 }
 ];
 
 const ALL_ITEMS = []; 

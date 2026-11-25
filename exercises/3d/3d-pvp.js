@@ -1,11 +1,14 @@
 /**
  * 3d-pvp.js — ĐẤU 1 vs 1 TẠI CHỖ trên bản đồ 3D (online, server giữ máu thật).
  *
- *  Luồng (giống trận online cũ của server.js, chỉ đổi phần hiển thị sang 3D):
- *   match:found → tự nộp đội 1 con (Pokémon dẫn đầu) → battle:start →
- *   mỗi lượt CẢ 2 bên trả lời 1 câu; bên CHÍNH trả lời đúng thì chọn chiêu (3 giây) và gửi kèm tên chiêu →
- *   server chốt lượt (round:result: ai ra đòn, trúng không, chiêu gì) + máu mới (state:update) →
- *   2 máy phát cùng 1 hiệu ứng → lượt sau đổi bên → battle:end.
+ *  Luồng (chế độ v3d của server.js — trang đấu cũ không bị ảnh hưởng):
+ *   match:found → nộp đội 1 con (Pokémon dẫn đầu, kèm v3d:true) → battle:start →
+ *   2 máy dựng xong sân → battle:ready → server mới bắt đầu tính giờ.
+ *   Đánh THEO LƯỢT, mỗi người luôn có câu để làm, KHÔNG ai phải chờ ai:
+ *    - Lượt CỦA BẠN: trả lời xong là ra đòn NGAY (đúng → chọn chiêu 3s → trúng; sai → hụt).
+ *    - Lượt của BẠN KIA: trả lời đúng trước khi đòn tới → dựng khiên, chỉ nhận ½ sát thương.
+ *    - Câu đang làm dở khi lượt đổi vẫn được tính cho lượt mới.
+ *   Tối đa 12 vòng (24 lượt), hết vòng thì bên còn nhiều % máu hơn thắng.
  *  - Sân đấu: ngay chỗ 2 bạn đứng (nếu bạn kia cùng map), không thì ngay trước mặt mình.
  *  - Bỏ trận: −1 KN −1 DV (giống trang cũ). Thưởng cuối trận: PkmScore như trang cũ, rồi ×2 × độ khó (thưởng 3D).
  */
@@ -18,7 +21,10 @@ import { rewardMult, addReward } from './3d-battle.js';
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PICK_SECONDS = 3;
-const TURN_SECONDS = 30;           // phải khớp ANSWER_TIMEOUT_MS của server.js
+const TURN_SECONDS = 35;           // dự phòng — giờ thật lấy từ server (state.deadlineIn)
+// Chờ hiệu ứng tối đa bấy nhiêu giây (máy tắt màn hình / chuyển tab thì bỏ qua hiệu ứng, không bị kẹt)
+const ANIM_CAP = 7;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const SHARED_ICON = {
   tackle: SVG('<path d="M4 12h11M11 6l6 6-6 6"/><path d="M19 5v14"/>'),
@@ -37,7 +43,7 @@ export class PvpBattle {
     this.oppId = this.match.opponentId;
     this.oppName = this.match.opponentName || 'Đối thủ';
     this.correct = 0; this.wrong = 0; this.total = 0;
-    this.ended = false; this.asked = -1; this.anim = Promise.resolve();
+    this.ended = false; this.answered = -1; this.anim = Promise.resolve();
     this.offs = [];
   }
   get done() { if (!this._done) this._done = new Promise(r => { this._resolve = r; }); return this._done; }
@@ -54,16 +60,17 @@ export class PvpBattle {
     $('quiz-options').innerHTML = '';
     // nộp đội: 1 con (Pokémon dẫn đầu) — server tự quy đổi chỉ số công bằng
     const d = this.leadData, b = d.baseStats || {};
-    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50 }] });
+    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50 }], v3d: true });
 
     this.on('battle:start', x => this.onStart(x));
     this.on('state:update', st => this.onState(st));
     this.on('round:result', rr => this.onRound(rr));
+    this.on('pvp:guard', g => this.onGuard(g));
     this.on('battle:end', e => this.onEnd(e));
     this.on('match:cancelled', e => this.cancelled(e));
     this.on('opponent:disconnected', () => this.banner('ĐỐI THỦ MẤT KẾT NỐI', 'Chờ tối đa 60 giây…', '#8a96a8'));
     this.on('opponent:reconnected', () => this.banner('ĐỐI THỦ ĐÃ QUAY LẠI', '', '#2fd07a'));
-    this.on('room:rejoin_ok', st => { if (st.phase === 'battle') this.onState(st); });
+    this.on('room:rejoin_ok', st => { if (st.phase === 'battle') { if (this.ready) this.sock()?.emit('battle:ready', { roomId: this.roomId }); this.onState(st); } });
     this.on('room:rejoin_failed', () => { if (!this.ended) this.finishLocal('error'); });
     $('bt-flee').onclick = () => this.askLeave();
     return this.done;
@@ -100,6 +107,8 @@ export class PvpBattle {
     this.banner('ĐẤU 1 VS 1!', `${this.oppName} · ai đúng nhiều hơn sẽ thắng`, '#ffcb05');
     Sfx.charge('normal', 1, 0.4);
     this.ready = true;
+    this.sock()?.emit('battle:ready', { roomId: this.roomId });   // máy mình xong → server chờ đủ 2 máy mới tính giờ
+    this.updateStats();
     if (this.state) this.onState(this.state);
   }
 
@@ -169,40 +178,91 @@ export class PvpBattle {
     this.state = st;
     if (!this.ready) return;
     if (!prev || !this.shownHp) this.applyHP(st, true);
-    this.anim.then(() => this.maybeAsk());
+    if (st.live) this.turnEnd = performance.now() + (st.deadlineIn ?? TURN_SECONDS * 1000) - 400;
+    if (!st.live) { this.setNext(`⏳ Đang chờ <b>${this.oppName}</b> vào sân…`); return; }
+    if (prev?.turnCounter !== st.turnCounter) this.clearShield();
+    this.idle();
   }
-  maybeAsk() {
+  // có câu đang mở thì thôi; không thì: đã trả lời lượt này rồi → chờ, chưa → hỏi câu mới
+  idle() {
     const st = this.state;
-    if (this.ended || !st || this.asked >= st.turnCounter || this._asking) return;
-    this.ask(st);
+    if (this.ended || !st || !st.live || this._asking || this._busy) return;
+    this.updateNext();
+    if (this.answered >= st.turnCounter) return this.waitText();
+    this.ask();
   }
-  ask(st) {
-    const turn = st.turnCounter, primary = this.isPrimary(st);
-    this.asked = turn; this._asking = true;
-    this.turnEnd = performance.now() + (TURN_SECONDS - 1) * 1000;
+  setNext(html) { $('bt-next').innerHTML = html; }
+  updateNext() {
+    const st = this.state; if (!st) return;
     const [oc] = typeColors(this.oppType);
-    $('bt-next').innerHTML = (primary ? '⚔️ <b style="color:#ffcb05">Lượt CỦA BẠN</b> — đúng thì chọn chiêu ra đòn' : `🛡️ Lượt <b style="color:#${oc.getHexString()}">${this.oppName}</b> ra đòn — vẫn trả lời để tính KN/DV`) + ` · <b id="pvp-cd">${TURN_SECONDS - 1}s</b>`;
-    $('bt-en-lesson').textContent = `Đấu 1 vs 1 · lượt ${turn + 1}${st.isAOE ? ' · vòng chiêu mạnh' : ''}`;
+    const round = Math.floor(st.turnCounter / 2) + 1, maxR = st.maxRounds || 12;
+    this.setNext((this.isPrimary(st)
+      ? '⚔️ <b style="color:#ffcb05">Lượt CỦA BẠN</b> — trả lời xong là ra đòn'
+      : `🛡️ Lượt <b style="color:#${oc.getHexString()}">${this.oppName}</b> — trả lời đúng để đỡ ½ đòn`) + ` · <b id="pvp-cd">${this._lastLeft ?? ''}s</b>`);
+    $('bt-en-lesson').textContent = `Đấu 1 vs 1 · vòng ${Math.min(round, maxR)}/${maxR}${st.isAOE ? ' · vòng chiêu mạnh' : ''}`;
+  }
+  waitText() {
+    if (this._asking) return;
+    $('quiz-overlay').style.display = 'flex';
+    const g = this._guardMine;
+    $('quiz-word').innerHTML = `<div class="bt-wait">${g === true ? '🛡️ Đã dựng khiên! ' : g === false ? '❌ Sai rồi — chưa đỡ được. ' : ''}Chờ ${this.oppName} ra đòn…</div>`;
+    $('quiz-options').innerHTML = '';
+  }
+  ask() {
+    this._asking = true; this._guardMine = undefined;
     document.body.classList.remove('bt-busy');
-    if (!this.quizOk) { this.submit(turn, false, null); return; }
+    if (!this.quizOk) { this._asking = false; this.submit(false, null); return; }
     window.QuizManager.ask(async correct => {
-      if (this.ended || !this.state || this.state.turnCounter !== turn) { this._asking = false; return; }   // lượt đã qua (quá 30s)
+      if (this.ended) { this._asking = false; return; }
       document.body.classList.add('bt-busy');
       this.total++; if (correct) this.correct++; else this.wrong++;
       window.PkmScore?.recordAnswer?.(correct);
       this.updateStats();
+      // câu trả lời tính cho lượt ĐANG diễn ra lúc này (kể cả khi lượt đã đổi trong lúc làm)
       let skill = null;
-      if (primary && correct) skill = await this.pickSkill();
-      this.submit(turn, correct, skill);
+      if (this.isPrimary() && correct) skill = await this.pickSkill();
+      this._asking = false;
+      this.submit(correct, skill);
     });
   }
-  submit(turn, correct, skill) {
-    this._asking = false;
-    if (this.ended || !this.state || this.state.turnCounter !== turn) return;
-    this.sock()?.emit('answer:submit', { roomId: this.roomId, turnCounter: turn, correct, skill });
-    $('quiz-overlay').style.display = 'flex';
-    $('quiz-word').innerHTML = `<div class="bt-wait">${correct ? '✅ Đúng!' : '❌ Sai rồi.'} Đang chờ ${this.oppName} trả lời…</div>`;
-    $('quiz-options').innerHTML = '';
+  submit(correct, skill) {
+    const st = this.state;
+    if (this.ended || !st) return;
+    const turn = st.turnCounter, primary = this.isPrimary(st);
+    this.answered = turn;
+    this.sock()?.emit('answer:submit', { roomId: this.roomId, turnCounter: turn, correct, skill: primary ? skill : null });
+    if (primary) {
+      $('quiz-overlay').style.display = 'flex';
+      $('quiz-word').innerHTML = `<div class="bt-wait">${correct ? '✅ Đúng! Ra đòn…' : '❌ Sai rồi — đòn này sẽ hụt.'}</div>`;
+      $('quiz-options').innerHTML = '';
+    } else {
+      this._guardMine = correct;
+      this.waitText();
+    }
+    // lỡ server bỏ qua (lượt vừa đổi đúng lúc gửi) → state mới tới sẽ gọi idle() hỏi tiếp
+  }
+  // bên thủ trả lời (của mình hay bạn kia) → khiên hiện trên Pokémon bên thủ
+  onGuard(g) {
+    if (!this.ready || this.ended || !this.state || g.turnCounter !== this.state.turnCounter) return;
+    const mine = g.playerId === this.me;
+    if (!g.correct) { if (!mine) popText(this.opp.worldTop(V()), 'Hụt khiên', 'miss'); return; }
+    this.showShield(mine ? this.lead : this.opp);
+    if (!mine) this.banner('🛡️ ĐỠ ĐÒN', `${this.oppName} đã dựng khiên — đòn của bạn chỉ còn ½`, '#7fd3ff');
+    Sfx.charge?.('water', 0.6, 0.25);
+  }
+  showShield(spr) {
+    this.clearShield();
+    const r = Math.max(0.9, (spr.width || 1.4) * 0.7);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: '#7fd3ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
+    spr.worldCenter(m.position);
+    Core.scene.add(m);
+    const t0 = performance.now();
+    const off = Core.onTick(() => { const k = (performance.now() - t0) / 1000; m.scale.setScalar(Math.min(1, k * 4) * (1 + Math.sin(k * 5) * 0.04)); spr.worldCenter(m.position); });
+    this._shield = { m, off, spr };
+  }
+  clearShield() {
+    const sh = this._shield; if (!sh) return;
+    this._shield = null; sh.off(); Core.scene.remove(sh.m); sh.m.geometry.dispose(); sh.m.material.dispose();
   }
   pool() {
     const own = (this.mySkills || []).filter(k => k.tier === 'light');
@@ -231,29 +291,30 @@ export class PvpBattle {
   // ───────── server chốt lượt → phát hiệu ứng ─────────
   onRound(rr) {
     if (!this.ready || this.ended) return;
-    // còn đang mở câu hỏi của lượt này (quá 30s) → đóng lại
-    if (this._asking && this.asked === rr.turnCounter) { this._asking = false; $('skill-picker').classList.remove('show'); }
-    document.body.classList.add('bt-busy');
-    this.turnEnd = 0;
+    $('skill-picker').classList.remove('show');
     const meAtk = (rr.primaryId ?? (rr.wasPrimary ? this.me : this.oppId)) === this.me;
     const hit = rr.primaryCorrect ?? rr.attackLanded;
     const atk = meAtk ? this.lead : this.opp, tgt = meAtk ? this.opp : this.lead;
     const type = meAtk ? this.meType : this.oppType;
     const skill = rr.skill && SKILL_NAMES[rr.skill] ? rr.skill : 'tackle';
-    const msg = rr.wasPrimary
-      ? (!rr.submitted ? '⌛ Quá 30 giây — mất lượt!' : rr.correct ? 'Bạn ra đòn!' : 'Bạn trả lời sai — đánh hụt!')
-      : (hit ? `${this.oppName} ra đòn!` : `${this.oppName} đánh hụt!`);
-    this.anim = this.anim.then(async () => {
+    const msg = meAtk
+      ? (!rr.submitted ? '⌛ Hết giờ — mất lượt!' : hit ? (rr.guarded ? 'Bạn ra đòn! (bị đỡ ½)' : 'Bạn ra đòn!') : 'Bạn trả lời sai — đánh hụt!')
+      : (hit ? (rr.guarded ? `${this.oppName} ra đòn — khiên đỡ ½!` : `${this.oppName} ra đòn!`) : `${this.oppName} đánh hụt!`);
+    const run = async () => {
       this.banner(hit ? SKILL_NAMES[skill] : 'ĐÁNH HỤT', msg, '#' + typeColors(type)[0].getHexString());
-      await wait(0.3);
+      await wait(0.25);
       await playSkill(skill, {
         attacker: atk, target: tgt, type, missed: !hit, power: meAtk ? this.mePower : 1,
-        onImpact: () => this.applyHP(this.state),
+        onImpact: () => { this.applyHP(this.state); if (rr.guarded) popText(tgt.worldTop(V()), 'ĐỠ ½', 'miss'); this.clearShield(); },
       }).catch(() => {});
+      this.clearShield();
       this.applyHP(this.state);
-      await wait(0.4);
-    });
-    this.anim.then(() => this.maybeAsk());
+      await wait(0.3);
+    };
+    // hiệu ứng chạy nối tiếp; máy đang ẩn tab/tắt màn hình thì bỏ qua cho khỏi kẹt
+    this._busy = true;
+    this.anim = this.anim.then(() => document.hidden ? null : Promise.race([run(), sleep(ANIM_CAP * 1000)]))
+      .catch(() => {}).then(() => { this.applyHP(this.state); this._busy = false; this.idle(); });
   }
   applyHP(st, instant) {
     if (!st) return;
@@ -304,7 +365,7 @@ export class PvpBattle {
   }
   async onEnd({ winnerId, reason }) {
     if (this.ended) return;
-    await this.anim;
+    await Promise.race([this.anim, sleep(ANIM_CAP * 1000)]);
     const kind = this.left ? 'left' : reason === 'draw' ? 'draw' : winnerId === this.me ? 'win' : 'lose';
     this.finishLocal(kind, reason);
   }
@@ -313,6 +374,7 @@ export class PvpBattle {
     this.ended = true;
     sessionStorage.removeItem('t3d_room');
     $('skill-picker').classList.remove('show');
+    this.clearShield();
     document.body.classList.add('bt-busy');
     let result = null, extra = { exp: 0, dv: 0 };
     if ((kind === 'win' || kind === 'lose' || kind === 'draw') && window.PkmScore && this.total) {
@@ -328,7 +390,7 @@ export class PvpBattle {
     } else if (kind === 'lose') { await tween(0.6, k => this.lead.setOpacity(1 - k * 0.6)); Sfx.lose(); }
     const why = {
       opponent_left_voluntarily: 'Đối thủ đã bỏ trận.', opponent_disconnected: 'Đối thủ mất kết nối quá lâu.',
-      hp_zero: '', draw: 'Hai bên cùng hết máu.', team_select_timeout: 'Đối thủ vào trận quá lâu.', opponent_left: 'Đối thủ đã rời đi.',
+      hp_zero: '', rounds: 'Hết 12 vòng — so phần trăm máu còn lại.', draw: 'Hai bên cùng hết máu.', team_select_timeout: 'Đối thủ vào trận quá lâu.', opponent_left: 'Đối thủ đã rời đi.',
     }[reason] || '';
     const title = { win: 'CHIẾN THẮNG!', lose: 'THẤT BẠI', draw: 'HOÀ!', left: 'ĐÃ BỎ TRẬN', cancel: 'TRẬN BỊ HUỶ', error: 'MẤT KẾT NỐI TRẬN' }[kind];
     const gainE = (result?.bonusEXP || 0) + extra.exp, gainD = (result?.bonusDV || 0) + extra.dv;
