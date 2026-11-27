@@ -701,6 +701,11 @@ export function registerSkill(id, meta, fn) {
   if (!list.some(k => k.id === id)) list.push({ id, ...meta });
   SKILL_NAMES[id] = (meta.name || id).toUpperCase();
 }
+/** Hạng của 1 chiêu ('light' nếu là chiêu chung / không rõ) */
+export function skillTier(id) {
+  for (const list of Object.values(TYPE_SKILLS)) { const k = list.find(x => x.id === id); if (k) return k.tier || 'light'; }
+  const m = /_(light|medium|heavy|mega)$/.exec(id || ''); return m ? m[1] : 'light';
+}
 let _packsP = null;
 function loadPacks() {
   // gói nào chưa có (VD chưa làm chiêu mega) thì bỏ qua, không báo lỗi

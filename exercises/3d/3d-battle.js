@@ -8,7 +8,7 @@
  *    tối thiểu 10 câu, checkpoint mỗi 5 câu, đúng ≥80% thì mở khoá.
  */
 import { THREE, Core, setFocusRect, isPortrait, worldToScreen } from './3d-core.js';
-import { playSkill, marker, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
+import { playSkill, marker, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { pokeInfo, getPassed } from './3d-data.js';
 
@@ -39,7 +39,7 @@ function calcStats(pkm, isEnemy) {
 }
 
 const PICK_SECONDS = 3;       // thời gian chọn chiêu (giống pkm_skill_aoe)
-import { TIER_RULES, TIER_ORDER } from './3d-data-skills.js';
+import { TIER_RULES, TIER_ORDER, TIER_DMG } from './3d-data-skills.js';
 const MEDIUM_COOLDOWN = TIER_RULES.medium.cooldown ?? 2;   // chiêu vừa: nghỉ N lượt sau khi dùng
 const HEAVY_STREAK = TIER_RULES.heavy.streak ?? 3;         // chiêu nặng: cần đúng N câu liên tiếp
 const MEGA_STREAK = TIER_RULES.mega.streak ?? 5;           // chiêu mega: cần đúng N câu liên tiếp…
@@ -409,7 +409,7 @@ export class Battle {
 
     // ĐỊCH đánh trước — luôn trúng
     const tbE = window.PkmTypeChart?.isSuperEffective?.(this.enemyType, this.meType) ? 1.1 : 1;
-    const dmgE = Math.max(1, Math.ceil(this.ms.maxHp / this.turnsToKO * (SKILL_MULT[plan.en] || 1) * tbE * rnd(0.95, 1.05)));
+    const dmgE = Math.max(1, Math.ceil(this.ms.maxHp / this.turnsToKO * (SKILL_MULT[plan.en] || 1) * (TIER_DMG[skillTier(plan.en)] || 1) * tbE * rnd(0.95, 1.05)));
     this.banner(SKILL_NAMES[plan.en], this.enemyName, '#' + typeColors(this.enemyType)[0].getHexString());
     this.fx?.({ k: 'skill', skill: plan.en, by: 'wild', hit: true });
     await playSkill(plan.en, {
@@ -426,7 +426,7 @@ export class Battle {
     this.endRoundCooldown();
     if (this.ended) return;
     const tbM = window.PkmTypeChart?.isSuperEffective?.(this.meType, this.enemyType) ? 1.1 : 1;
-    const dmgM = Math.max(1, Math.ceil(this.es.maxHp / this.hits * (SKILL_MULT[plan.me] || 1) * tbM * rnd(0.98, 1.04)));
+    const dmgM = Math.max(1, Math.ceil(this.es.maxHp / this.hits * (SKILL_MULT[plan.me] || 1) * (TIER_DMG[skillTier(plan.me)] || 1) * tbM * rnd(0.98, 1.04)));
     this.fx?.({ k: 'skill', skill: plan.me, by: 'me', hit: !!correct });
     this.banner(SKILL_NAMES[plan.me], correct ? this.meName : 'Trả lời sai — đánh hụt!', correct ? '#' + typeColors(this.meType)[0].getHexString() : '#8a96a8');
     await playSkill(plan.me, {

@@ -53,7 +53,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; fon
 <div id="lightning-flash"></div>
 <div id="err"></div>
 <div id="top">
-  <h1>Chiêu nhẹ 18 hệ <small id="cur-name">Chạm 1 hệ để xem chiêu</small></h1>
+  <h1><span id="ttl">Chiêu nhẹ 18 hệ</span> <small id="cur-name">Chạm 1 hệ để xem chiêu</small></h1>
+  <button class="tbtn" id="b-tier">Hạng: nhẹ</button>
   <button class="tbtn" id="b-cam">Góc thấp</button>
   <button class="tbtn" id="b-auto">Tự chạy</button>
 </div>
@@ -75,6 +76,11 @@ import { THREE, Core, initCore, worldToScreen, setFocusRect } from './3d-core.js
 import { PkmSprite, updateSprites } from './3d-sprites.js';
 import { initFX, playSkill, typeColors, popText, SKILL_NAMES } from './3d-skill.js';
 import { LIGHT_SKILLS } from './3d-skill-light.js';
+import { MEDIUM_SKILLS } from './3d-skill-medium.js';
+import { HEAVY_SKILLS } from './3d-skill-heavy.js';
+import { MEGA_SKILLS } from './3d-skill-mega.js';
+const TIERS = [['nhẹ', LIGHT_SKILLS], ['vừa', MEDIUM_SKILLS], ['nặng', HEAVY_SKILLS], ['mega', MEGA_SKILLS]];
+let tierI = 0, SK = LIGHT_SKILLS;
 import { Sfx } from './3d-sound.js';
 
 const $ = id => document.getElementById(id);
@@ -166,11 +172,20 @@ Core.onTick(dt => {
 });
 
 // nút 18 hệ
-$('types').innerHTML = LIGHT_SKILLS.map(k => {
-  const c = '#' + typeColors(k.type)[0].getHexString();
-  return `<button class="ty" data-t="${k.type}" style="--c:${c}">${k.vn}<small>${k.name}</small></button>`;
-}).join('');
-$('types').querySelectorAll('.ty').forEach(b => b.onclick = () => { Sfx.unlock(); cast(b.dataset.t); });
+function renderTypes() {
+  $('types').innerHTML = SK.map(k => {
+    const c = '#' + typeColors(k.type)[0].getHexString();
+    return `<button class="ty${k.type === cur ? ' cur' : ''}" data-t="${k.type}" style="--c:${c}">${k.vn}<small>${k.name}</small></button>`;
+  }).join('');
+  $('types').querySelectorAll('.ty').forEach(b => b.onclick = () => { Sfx.unlock(); cast(b.dataset.t); });
+}
+renderTypes();
+$('b-tier').onclick = () => {
+  tierI = (tierI + 1) % TIERS.length; SK = TIERS[tierI][1];
+  $('b-tier').textContent = 'Hạng: ' + TIERS[tierI][0];
+  $('ttl').textContent = `Chiêu ${TIERS[tierI][0]} 18 hệ`;
+  renderTypes();
+};
 $('pw').oninput = () => { $('pwv').textContent = (+$('pw').value).toFixed(2); };
 $('b-cam').onclick = () => { cam = cam === 'low' ? 'iso' : 'low'; $('b-cam').textContent = cam === 'low' ? 'Góc thấp' : 'Góc chéo'; layout(); };
 $('b-auto').onclick = () => { auto = !auto; $('b-auto').classList.toggle('on', auto); if (auto && !busy) runAuto(); };
@@ -180,7 +195,7 @@ async function cast(type) {
   busy = true;
   cur = type;
   document.querySelectorAll('.ty').forEach(b => b.classList.toggle('cur', b.dataset.t === type));
-  const k = LIGHT_SKILLS.find(s => s.type === type);
+  const k = SK.find(s => s.type === type);
   $('cur-name').textContent = `${k.name} · Hệ ${k.vn}`;
   try {
     await setAttacker(type);
@@ -197,14 +212,14 @@ async function cast(type) {
   } finally { busy = false; }
 }
 async function runAuto() {
-  let i = Math.max(0, LIGHT_SKILLS.findIndex(s => s.type === cur));
+  let i = Math.max(0, SK.findIndex(s => s.type === cur));
   while (auto) {
-    i = (i + 1) % LIGHT_SKILLS.length;
-    await cast(LIGHT_SKILLS[i].type);
+    i = (i + 1) % SK.length;
+    await cast(SK[i].type);
     await new Promise(r => setTimeout(r, 700));
   }
 }
-window.__prev = { cast, setAttacker, LIGHT_SKILLS, get A() { return A; }, get B() { return B; }, Core };
+window.__prev = { cast, setAttacker, LIGHT_SKILLS, MEDIUM_SKILLS, HEAVY_SKILLS, MEGA_SKILLS, setTier: i => { tierI = (i + TIERS.length - 1) % TIERS.length; $('b-tier').onclick(); }, get A() { return A; }, get B() { return B; }, Core };
 await setAttacker(cur);
 // tải sẵn Pokémon mẫu của các hệ khác (lần lượt, không tranh băng thông)
 (async () => { for (const t of Object.keys(SAMPLE)) await makeSprite(SAMPLE[t], HOME_A).catch(() => {}); })();

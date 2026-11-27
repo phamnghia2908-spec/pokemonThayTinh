@@ -28,6 +28,7 @@ import { ZONES, GFX, GFX_ORDER, PLAZA, zoneByClass, NIGHT_POOL, NIGHT_SHARE, WAT
 import { Ambient } from './3d-world-ambient.js';
 import { WORLD, wrap, nearX } from './3d-world-noise.js';
 import { Drawer } from './3d-ui-drawer.js';
+import { SoundUI } from './3d-ui-sound.js';
 import { Chibi, loadLook, saveLook, DEFAULT_LOOK, emote, updateEmotes, ACT_DUR } from './3d-char.js';
 import { Actions } from './3d-ui-actions.js';
 import { FRUITS, FRUIT_MAX } from './3d-data-actions.js';
@@ -92,7 +93,9 @@ async function main() {
   Online.on('toast', m => toast(m));
   Social.init({ Online, S, setupLead, toast, goto: goToRemote });
   Bag.init({ S, setupLead, toast });
+  SoundUI.init({ tier: () => Perf.tier, onChange: updateSndIcon });
   Drawer.init({
+    soundUI: SoundUI,
     zones: ZONES,
     onLessons: () => toggleLessons(true),
     onZone: z => travelTo(z),
@@ -1118,6 +1121,10 @@ function bindHud() {
   Core.canvas.addEventListener('pointerup', onUp);
   Core.canvas.addEventListener('pointercancel', () => { drag.id = null; });
   setView(S.view);
+  // nút nhanh dưới bản đồ nhỏ: đổi góc camera (vòng chéo → cao → thấp) + âm thanh
+  $('btn-cam').onclick = () => { const ks = Object.keys(VIEW_MODES); setView(ks[(ks.indexOf(S.view) + 1) % ks.length]); Sfx.select && Sfx.select(); };
+  $('btn-snd').onclick = () => SoundUI.togglePop();
+  updateSndIcon();
   $('btn-today').onclick = () => { if (!S.battle && S.world) { const l = S.lessons.find(o => o.node.id === S.todayId); if (l) teleportToLesson(l); } };
   $('btn-lead').onclick = () => { if (!S.battle) Bag.open(); };
   $('lp-close').onclick = () => toggleLessons(false);
@@ -1135,7 +1142,9 @@ function setView(mode) {
   S.view = VIEW_MODES[mode] ? mode : 'iso';
   localStorage.setItem('t3d_view', S.view);
   if (!S.battle) applyViewMode(S.view);
+  const l = $('btn-cam-lbl'); if (l) l.textContent = VIEW_MODES[S.view].label;
 }
+function updateSndIcon() { const i = $('btn-snd-ic'); if (i) i.textContent = Sfx.muted ? '🔇' : '🔊'; }
 function setLevel(lv) { localStorage.setItem('selected_level', lv); }
 function toast(msg) {
   let t = $('t3d-toast');

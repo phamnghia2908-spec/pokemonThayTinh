@@ -3,7 +3,8 @@
  * màn hình chơi thoáng. Màn dọc trượt từ dưới lên, màn ngang trượt từ phải sang.
  *
  * Mục: Bài học · Chuyển khu · Bạn bè · Cửa hàng · Cấp độ câu hỏi · Góc camera · Đồ họa (5 mức)
- *      · Âm thanh · Thông số máy · Nhân vật · Hướng dẫn.
+ *      · Âm thanh (game / môi trường / giọng đọc, có to nhỏ) · Thông số máy · Nhân vật · Hướng dẫn.
+ * Góc camera và âm thanh còn có nút nhanh ngoài màn hình (dưới bản đồ nhỏ).
  * Phần nào chưa làm (Hướng dẫn) hiện nhãn "Sắp có".
  */
 const $ = id => document.getElementById(id);
@@ -29,6 +30,7 @@ export const Drawer = {
     const p = this.el;
     show = show ?? !p.classList.contains('show');
     if (show) {
+      document.getElementById('snd-pop')?.classList.remove('show');
       document.querySelectorAll('.side-panel.show, #lesson-panel.show').forEach(o => { if (o !== p) { o.classList.remove('show'); o.setAttribute('aria-hidden', 'true'); } });
       this.render();
     }
@@ -61,18 +63,16 @@ export const Drawer = {
         <div class="dw-sec"><div class="dw-h">Góc camera</div><div class="dw-chips">${chips('view', c.view.list, c.view.get())}</div></div>
         <div class="dw-sec"><div class="dw-h">Đồ họa</div><div class="dw-chips">${chips('gfx', c.gfx.list, c.gfx.get())}</div>
           <div class="dw-note">Máy chậm, nóng hay giật thì chọn mức nhẹ hơn. Máy khỏe thì chọn chi tiết hơn cho đẹp.</div></div>
-        <div class="dw-sec"><div class="dw-h">Âm thanh</div>
-          <div class="dw-sub">🔊 Âm thanh trò chơi</div>
-          <div class="dw-chips"><button class="dw-chip ${c.sound.get() ? 'on' : ''}" data-g="snd" data-v="1">Bật</button><button class="dw-chip ${!c.sound.get() ? 'on' : ''}" data-g="snd" data-v="0">Tắt</button></div>
-          <div class="dw-sub">🍃 Tiếng môi trường <small>(gió, sóng, mưa, chim hót, dế kêu)</small></div>
-          <div class="dw-chips"><button class="dw-chip ${c.ambient.get() ? 'on' : ''}" data-g="amb" data-v="1">Bật</button><button class="dw-chip ${!c.ambient.get() ? 'on' : ''}" data-g="amb" data-v="0">Tắt</button></div>
-        </div>
+        <div class="dw-sec"><div class="dw-h">Âm thanh</div><div id="dw-sound"></div></div>
         <div class="dw-sec"><div class="dw-h">Khác</div>
           <button class="dw-row" id="dw-stats"><span class="ic">📊</span><span><b>Thông số máy</b><small>${c.stats.get() ? 'Đang hiện — chạm để ẩn' : 'Hiện số khung hình (FPS)'}</small></span></button>
           <button class="dw-row" id="dw-look"><span class="ic">🧑</span><span><b>Nhân vật</b><small>Chọn bạn nam/nữ, màu da, màu tóc, kiểu tóc</small></span></button>
           <button class="dw-row" disabled><span class="ic">❓</span><span><b>Hướng dẫn</b><small>Chỉ từng bước cách chơi</small></span>${SOON}</button>
         </div>
       </div>`;
+    // âm thanh: 3 nhóm bật/tắt + to nhỏ (3d-ui-sound.js)
+    const snd = $('dw-sound');
+    if (snd && c.soundUI) { const draw = () => { snd.innerHTML = c.soundUI.html(); c.soundUI.bind(snd, draw); }; draw(); }
     $('dw-close').onclick = () => this.toggle(false);
     $('dw-lessons').onclick = () => { this.toggle(false); c.onLessons(); };
     $('dw-friends').onclick = () => { this.toggle(false); c.onFriends(); };

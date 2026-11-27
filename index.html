@@ -442,7 +442,7 @@
         return studentList;
       } catch (error) {
         console.error("❌ Lỗi khi lấy danh sách học sinh:", error);
-        return [];
+        return null;
       }
     }
 
@@ -479,6 +479,7 @@
       const name = nameInput.value.trim();
       const className = classInput.value.trim();
       const password = document.getElementById('studentPassword').value.trim();
+      const badge = document.getElementById('idBadge');
 
       if (!name || !className) {
         showError("Vui lòng nhập đầy đủ tên và lớp.");
@@ -486,73 +487,67 @@
       }
 
       setLoading(true);
-      document.getElementById('idBadge').textContent = 'ĐANG KIỂM TRA...';
+      badge.textContent = 'ĐANG KIỂM TRA...';
 
       const studentList = await fetchStudentList();
+
+      // Không tải được danh sách (mất mạng, Google Sheet lỗi) → báo riêng, không coi là sai nick
+      if (!studentList || studentList.length === 0) {
+        setLoading(false);
+        badge.textContent = 'CHƯA XÁC THỰC';
+        showError("Không tải được danh sách học sinh. Kiểm tra mạng rồi bấm lại nhé.");
+        return;
+      }
 
       const matchedStudent = studentList.find(s =>
         normalize(s.name) === normalize(name) &&
         normalize(s.class) === normalize(className)
       );
 
+      // Không có nick → không cho vào
+      if (!matchedStudent) {
+        setLoading(false);
+        badge.textContent = 'CHƯA CÓ NICK';
+        showError(`Không tìm thấy "${name}" ở lớp ${className}. Kiểm tra lại tên và lớp, hoặc hỏi thầy/cô.`);
+        return;
+      }
+
+      const sheetPassword = (matchedStudent.password || "").trim();
+      if (sheetPassword) {
+        if (!password) {
+          setLoading(false);
+          badge.textContent = 'CHƯA XÁC THỰC';
+          showError("Vui lòng nhập mật khẩu.");
+          return;
+        }
+        if (normalize(password) !== normalize(sheetPassword)) {
+          setLoading(false);
+          badge.textContent = 'CHƯA XÁC THỰC';
+          showError("Mật khẩu không đúng.");
+          return;
+        }
+      }
+
       const cleanedName = cleanInput(name);
       const cleanedClass = cleanInput(className);
 
-      // Gom toàn bộ giá trị cần lưu cho phiên đăng nhập MỚI, rồi mới ghi vào
-      // localStorage — tránh dữ liệu cũ (phiên học sinh trước, tiến trình cũ)
-      // còn sót lại trên thiết bị dùng chung.
+      // Dọn sạch dữ liệu phiên trước (máy dùng chung), chỉ giữ giá trị của phiên vừa đăng nhập
       const sessionValues = {
         trainerName: cleanedName,
         trainerClass: cleanedClass,
         startTime_global: Date.now().toString(),
+        isVerifiedStudent: "true",
+        studentPassword: sheetPassword,
+        normalizedTrainerName: cleanedName,
+        normalizedTrainerClass: cleanedClass,
       };
-
-      if (matchedStudent) {
-        const sheetPassword = (matchedStudent.password || "").trim();
-
-        if (sheetPassword) {
-          if (!password) {
-            setLoading(false);
-            document.getElementById('idBadge').textContent = 'CHƯA XÁC THỰC';
-            showError("Vui lòng nhập mật khẩu.");
-            return;
-          }
-          if (normalize(password) !== normalize(sheetPassword)) {
-            setLoading(false);
-            document.getElementById('idBadge').textContent = 'CHƯA XÁC THỰC';
-            showError("Mật khẩu không đúng.");
-            return;
-          }
-        }
-
-        sessionValues.isVerifiedStudent = "true";
-        sessionValues.studentPassword = sheetPassword;
-        sessionValues.normalizedTrainerName = cleanedName;
-        sessionValues.normalizedTrainerClass = cleanedClass;
-
-        console.log(`✅ Đăng nhập thành công: ${cleanedName} - lớp ${cleanedClass}`);
-      } else {
-        sessionValues.isVerifiedStudent = "false";
-        console.log(`⚠️ Nick chưa xác thực: ${cleanedName} - lớp ${cleanedClass}`);
-      }
-
-      // Dọn sạch dữ liệu phiên trước, chỉ giữ lại giá trị của phiên đăng nhập
-      // vừa xác thực xong — thay cho đoạn "giữ lại rồi clear" từng nằm ở choice.js
       localStorage.clear();
       sessionStorage.clear();
-      Object.entries(sessionValues).forEach(([key, val]) => {
-        localStorage.setItem(key, val);
-      });
+      Object.entries(sessionValues).forEach(([key, val]) => localStorage.setItem(key, val));
 
-      document.getElementById('idBadge').textContent = matchedStudent ? 'ĐÃ XÁC THỰC ✓' : 'CHƯA CÓ NICK';
-
-      if (!matchedStudent) {
-        setLoading(false);
-        alert("⚠️ Bạn chưa được cấp nick. Bạn vẫn có thể tiếp tục học.");
-      }
-
-      // mới
-      setTimeout(() => { window.location.href = "exercises/pkm.html"; }, matchedStudent ? 250 : 0);
+      console.log(`✅ Đăng nhập thành công: ${cleanedName} - lớp ${cleanedClass}`);
+      badge.textContent = 'ĐÃ XÁC THỰC ✓';
+      setTimeout(() => { window.location.href = "exercises/pkm.html"; }, 250);
     }
 
     document.getElementById('startBtn').addEventListener('click', startApp);

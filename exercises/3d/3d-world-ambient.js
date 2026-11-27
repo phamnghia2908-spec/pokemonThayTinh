@@ -22,6 +22,9 @@ export const Ambient = {
     return !(tier === 'low' || tier === 'xlow');
   },
   set(on) { localStorage.setItem(KEY, on ? '1' : '0'); },
+  /** âm lượng riêng của tiếng môi trường 0..1 (nhân thêm với âm lượng game) */
+  vol() { const v = parseFloat(localStorage.getItem('t3d_amb_vol')); return isNaN(v) ? 1 : Math.max(0, Math.min(1, v)); },
+  setVol(v) { localStorage.setItem('t3d_amb_vol', String(Math.max(0, Math.min(1, +v || 0)))); },
 
   ensure() {
     if (this.beds) return true;
@@ -50,7 +53,7 @@ export const Ambient = {
     if (!on) { if (this.beds) this.setGain(this.beds.out, 0, 0.3); return; }
     if (!this.ensure()) return;
     const B = this.beds, W = env.weather || {}, z = env.zone || 'grass';
-    this.setGain(B.out, VOL * (env.busy ? 0.45 : 1), 0.6);
+    this.setGain(B.out, VOL * this.vol() * (env.busy ? 0.45 : 1), 0.6);
     this.t += dt;
     // nền
     const windy = (W.wind || 0) + (z === 'snow' ? 1.2 : z === 'canyon' ? 1 : 0);
@@ -62,7 +65,7 @@ export const Ambient = {
     this.setGain(B.rain, W.p === 'rain' ? (W.lightning ? 0.16 : 0.1) : 0, 1.5);
     // tiếng lẻ
     const due = (k, a, b) => { this.next[k] = (this.next[k] ?? (a + Math.random() * (b - a))) - dt; if (this.next[k] > 0) return false; this.next[k] = a + Math.random() * (b - a); return true; };
-    const v = s => s * VOL;
+    const v = s => s * VOL * this.vol();
     const T = Sfx.synth;
     const rainy = W.p === 'rain' || W.p === 'snow' || W.p === 'dust';
     if (!env.night && !rainy && ['grass', 'flower', 'wild', 'plaza'].includes(z) && due('bird', 3, 9)) {

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Mẫu chiêu Lửa mới — so sánh</title>
+<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#c { position: fixed; inset: 0; display: block; touch-action: none; }
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.fx-pop { position: absolute; left: 0; top: 0; font-weight: 900; white-space: nowrap; will-change: transform;
+  font-size: 34px; color: #ffe066; -webkit-text-stroke: 2px #6b2400; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.4); }
+.fx-hurt { color: #ffffff; -webkit-text-stroke: 2px #a3141b; }
+.fx-miss { color: #e6edf5; font-size: 28px; -webkit-text-stroke: 2px #34465e; }
+#lightning-flash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(230,240,255,.85); opacity: 0; }
+#lightning-flash.go { animation: lf .5s ease; }
+@keyframes lf { 0% { opacity: 0; } 10% { opacity: .9; } 25% { opacity: .1; } 40% { opacity: .7; } 100% { opacity: 0; } }
+
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  display: flex; align-items: center; gap: 10px; background: linear-gradient(#0d1626ee, #0d162600); }
+#top h1 { margin: 0; font-size: 16px; font-weight: 900; flex: 1; line-height: 1.2; }
+#top h1 small { display: block; font-size: 12px; font-weight: 700; color: #9fb3d1; }
+.tbtn { border: 0; border-radius: 10px; padding: 8px 11px; font: 800 13px system-ui; color: #fff; background: rgba(255,255,255,.14); }
+.tbtn.on { background: #ffcb05; color: #1a1a1a; }
+
+#panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(10,16,30,.9); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-top: 1px solid rgba(255,255,255,.12); }
+#types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ty.new { box-shadow: inset 0 0 0 2px #ffcb05; }
+.ty { border: 0; border-radius: 10px; padding: 7px 2px; font: 800 12px system-ui; color: #fff; line-height: 1.15;
+  background: color-mix(in srgb, var(--c) 55%, #101a2c); border: 2px solid transparent; }
+.ty small { display: block; font-size: 10px; font-weight: 700; opacity: .85; }
+.ty.cur { border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
+#row2 { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+#row2 label { font: 700 12px system-ui; color: #c9d6ee; display: flex; align-items: center; gap: 6px; }
+#pw { width: 120px; }
+#info { font: 700 12px system-ui; color: #9fb3d1; flex: 1; text-align: right; min-width: 120px; }
+#err { position: fixed; left: 8px; right: 8px; top: 60px; z-index: 99; background: #a3141b; color: #fff; padding: 10px; border-radius: 10px; font: 600 12px monospace; display: none; white-space: pre-wrap; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #panel { left: auto; top: 0; width: 330px; padding-top: calc(54px + env(safe-area-inset-top)); overflow-y: auto; }
+  #types { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #top { right: 330px; }
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx-layer"></div>
+<div id="lightning-flash"></div>
+<div id="err"></div>
+<div id="top">
+  <h1><span id="ttl">Hệ Lửa: cũ ↔ mới</span> <small id="cur-name">Chạm 1 chiêu để xem</small></h1>
+  <button class="tbtn" id="b-cam">Góc thấp</button>
+  <button class="tbtn" id="b-auto">Tự chạy</button>
+</div>
+<div id="panel">
+  <div id="types"></div>
+  <div id="row2">
+    <label><input type="checkbox" id="miss"> Đánh hụt</label>
+    <label>Chiến lực <input type="range" id="pw" min="0.7" max="1.9" step="0.05" value="1.1"> <b id="pwv">1.10</b></label>
+    <label><input type="checkbox" id="swap"> Địch ra chiêu</label>
+    <span id="info"></span>
+  </div>
+</div>
+<script>
+window.addEventListener('error', e => { if (!e.message) return; const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += e.message + '\n'; });
+window.addEventListener('unhandledrejection', e => { const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += String(e.reason && (e.reason.stack || e.reason)) + '\n'; });
+</script>
+<script type="module">
+import { THREE, Core, initCore, worldToScreen, setFocusRect } from './3d-core.js';
+import { PkmSprite, updateSprites } from './3d-sprites.js';
+import { initFX, playSkill, typeColors, popText, SKILL_NAMES } from './3d-skill.js';
+import { FIRE_NEW } from './3d-skill-fire-new.js';
+import './3d-skill-medium.js'; import './3d-skill-heavy.js'; import './3d-skill-mega.js';
+const TN = { light: 'Nhẹ', medium: 'Vừa', heavy: 'Nặng', mega: 'Mega' };
+const SK = [
+  { id: 'fire_light', type: 'fire', name: 'Tàn Lửa', vn: 'Nhẹ · cũ' },
+  { id: 'fire_medium', type: 'fire', name: 'Phun Lửa', vn: 'Vừa · cũ' },
+  { id: 'fire_heavy', type: 'fire', name: 'Đại Hỏa Tinh', vn: 'Nặng · cũ' },
+  { id: 'fire_mega', type: 'fire', name: 'Mặt Trời Rực Cháy', vn: 'Mega · cũ' },
+  ...FIRE_NEW.map(s => ({ id: s.id, type: 'fire', name: s.name, vn: TN[s.tier] + (s.fn ? ' · MỚI' : ' · giữ'), isNew: true })),
+];
+import { Sfx } from './3d-sound.js';
+
+const $ = id => document.getElementById(id);
+// Pokémon mẫu cho từng hệ (con ra chiêu)
+const SAMPLE = { normal: 133, fire: 6, water: 9, electric: 25, grass: 3, ice: 144, fighting: 68, poison: 24, ground: 28,
+  flying: 641, psychic: 65, bug: 123, rock: 76, ghost: 94, dragon: 149, dark: 197, steel: 208, fairy: 36 };
+const DUMMY = 143;   // bao cát: Snorlax
+
+initCore($('c'));
+initFX(Core.scene, $('fx-layer'));
+
+// sân đấu: nền cỏ tròn + vòng đá + vài khối trang trí
+const scene = Core.scene;
+scene.background = new THREE.Color('#9fd3ff');
+scene.fog = new THREE.Fog('#9fd3ff', 30, 70);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#7cbf5a' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const arena = new THREE.Mesh(new THREE.RingGeometry(6.2, 6.8, 48), new THREE.MeshLambertMaterial({ color: '#e8dcc0' }));
+arena.rotation.x = -Math.PI / 2; arena.position.y = 0.01; scene.add(arena);
+const pad = new THREE.Mesh(new THREE.CircleGeometry(6.2, 48), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.005; scene.add(pad);
+for (let i = 0; i < 14; i++) {
+  const a = i / 14 * Math.PI * 2, r = 12 + Math.random() * 6;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3 + Math.random() * 1.5, 7), new THREE.MeshLambertMaterial({ color: '#3f8f3a', flatShading: true }));
+  t.position.set(Math.cos(a) * r, 1.6, Math.sin(a) * r); scene.add(t);
+}
+
+// 2 Pokémon: mình ở gần camera (+z), địch ở xa (-z) — giống bố trí trong trận
+const HOME_A = new THREE.Vector3(0, 0, 2.6), HOME_B = new THREE.Vector3(0, 0, -2.6);
+let A = null, B = null, cur = 'fire', busy = false, cam = 'low', auto = false;
+const cache = new Map();          // id → Promise<PkmSprite>
+function makeSprite(id, pos) {
+  if (!cache.has(id)) cache.set(id, (async () => {
+    const s = new PkmSprite(id);
+    s.group.position.copy(pos);
+    await s.load(0);
+    await Promise.race([s.ensureBack(0), new Promise(r => setTimeout(r, 4000))]);
+    return s;
+  })());
+  return cache.get(id);
+}
+async function setAttacker(type) {
+  const id = SAMPLE[type] || 25;
+  if (A && A.id === id) return;
+  const s = await makeSprite(id, HOME_A);
+  if (A) scene.remove(A.group);
+  A = s; A.group.position.copy(HOME_A); A.body.position.set(0, 0, 0);
+  scene.add(A.group);
+}
+B = await makeSprite(DUMMY, HOME_B);
+scene.add(B.group);
+
+// camera
+function layout() {
+  const C = Core.CAM;
+  const portrait = Core.H >= Core.W;
+  const pr = $('panel').getBoundingClientRect();
+  const top = 56;
+  const rect = portrait || pr.top > Core.H * 0.5
+    ? { x: 0, y: top, w: Core.W, h: Math.max(140, pr.top - top) }
+    : { x: 0, y: top, w: Math.max(200, pr.left), h: Core.H - top };
+  setFocusRect(rect);
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2));
+  if (cam === 'low') {
+    C.yawGoal = -0.5; C.pitchGoal = THREE.MathUtils.degToRad(13); C.lookYGoal = 1.0;
+    C.focus.lerpVectors(HOME_A, HOME_B, 0.55);
+    const needH = portrait ? 3.6 : 4.8, needW = 6.5;
+    C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 8, 26);
+  } else {
+    C.yawGoal = 0; C.pitchGoal = THREE.MathUtils.degToRad(44); C.lookYGoal = 0;
+    C.focus.set(0, 0, 0);
+    const needH = portrait ? 8 : 7.4, needW = 7;
+    C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 12, 48);
+  }
+  C.followK = 6;
+}
+Core.CAM.target.set(0, 0, 0); Core.CAM.focus.set(0, 0, 0);
+layout();
+window.addEventListener('t3d-resize', () => setTimeout(layout, 50));
+
+// hướng mặt theo vị trí trên màn hình (giống trận đấu): 2 con luôn nhìn nhau
+Core.onTick(dt => {
+  updateSprites(dt, Core.CAM.target, 80);
+  if (!A || !B) return;
+  const sa = worldToScreen(A.worldCenter(new THREE.Vector3())), sb = worldToScreen(B.worldCenter(new THREE.Vector3()));
+  const dx = sb.x - sa.x;
+  if (dx < -14) { A.setView('back', true); B.setView('front', true); }
+  else if (dx > 14) { A.setView('back', false); B.setView('front', false); }
+});
+
+// nút 18 hệ
+function renderTypes() {
+  $('types').innerHTML = SK.map((k, i) => `<button class="ty${k.isNew ? ' new' : ''}" data-i="${i}" style="--c:#c0501a">${k.vn}<small>${k.name}</small></button>`).join('');
+  $('types').querySelectorAll('.ty').forEach(b => b.onclick = () => { Sfx.unlock(); cast(+b.dataset.i); });
+}
+renderTypes();
+$('pw').oninput = () => { $('pwv').textContent = (+$('pw').value).toFixed(2); };
+$('b-cam').onclick = () => { cam = cam === 'low' ? 'iso' : 'low'; $('b-cam').textContent = cam === 'low' ? 'Góc thấp' : 'Góc chéo'; layout(); };
+$('b-auto').onclick = () => { auto = !auto; $('b-auto').classList.toggle('on', auto); if (auto && !busy) runAuto(); };
+
+async function cast(idx) {
+  if (busy) return;
+  busy = true;
+  const type = 'fire';
+  document.querySelectorAll('.ty').forEach(b => b.classList.toggle('cur', +b.dataset.i === idx));
+  const k = SK[idx];
+  $('cur-name').textContent = `${k.name} · Hệ ${k.vn}`;
+  try {
+    await setAttacker(type);
+    const swap = $('swap').checked;
+    const atk = swap ? B : A, tgt = swap ? A : B;
+    const t0 = performance.now();
+    await playSkill(k.id, {
+      attacker: atk, target: tgt, type, missed: $('miss').checked, power: +$('pw').value,
+      onImpact: () => { popText(tgt.worldTop(new THREE.Vector3()), String(20 + Math.round(Math.random() * 30)), 'hurt'); tgt.flash('hurt', 0.2); },
+    });
+    $('info').textContent = `${((performance.now() - t0) / 1000).toFixed(2)} s · ${Core.renderer.info.render.calls} draw`;
+    // đưa về chỗ cũ cho chắc
+    [A, B].forEach(s => { s.body.position.set(0, 0, 0); s.setOpacity(1); });
+  } finally { busy = false; }
+}
+async function runAuto() {
+  let i = -1;
+  while (auto) {
+    i = (i + 1) % SK.length;
+    await cast(i);
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+window.__prev = { cast, setAttacker, SK, get A() { return A; }, get B() { return B; }, Core };
+await setAttacker(cur);
+// tải sẵn Pokémon mẫu của các hệ khác (lần lượt, không tranh băng thông)
+
+</script>
+</body>
+</html>

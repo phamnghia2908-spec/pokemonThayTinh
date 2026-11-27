@@ -6,26 +6,98 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <style>
     body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; background:#121212; color:#fff; }
-    h1 { margin-bottom: 16px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    h1 { margin: 0 0 16px; }
+    h2 { margin: 28px 0 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; align-items: center; }
     select, input, button {
       font-size: 16px; padding: 8px 12px; border-radius: 6px; border: 1px solid #333;
-      background:#1e1e1e; color:#fff;
+      background:#1e1e1e; color:#fff; font-family: inherit;
     }
-    button.primary { background:#ff5252; border-color:#ff5252; cursor:pointer; }
-    button.secondary { background:#00c853; border-color:#00c853; cursor:pointer; }
-    button.view { background:#2962ff; border-color:#2962ff; cursor:pointer; }
-    table { width: 100%; border-collapse: collapse; margin-top: 16px; background:#1e1e1e; }
-    th, td { border: 1px solid #333; padding: 6px; text-align: left; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    button.small { font-size: 13px; padding: 5px 9px; }
+    button.primary { background:#ff5252; border-color:#ff5252; }
+    button.secondary { background:#00c853; border-color:#00c853; }
+    button.view { background:#2962ff; border-color:#2962ff; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; background:#1e1e1e; }
+    th, td { border: 1px solid #333; padding: 6px; text-align: left; vertical-align: top; }
     th { background:#2c2c2c; }
+    td.num { text-align: right; white-space: nowrap; }
     .paid-true { color:#00c853; font-weight: 600; }
     .paid-false { color:#ff5252; font-weight: 600; }
     tfoot td { font-weight: 600; background:#2c2c2c; }
+    .grand-total td { background:#2c2c2c; }
+    #batchResultsList li { padding: 6px 8px; border-bottom: 1px solid #333; }
+    #batchResultsList .batch-sum { font-weight: 700; background:#2c2c2c; }
+    .hint { font-size: 13px; color:#9aa4b2; }
+
+    /* ───── 📊 Thống kê ───── */
+    #statsPanel { background:#1a1f2b; border:1px solid #2c3446; border-radius: 12px; padding: 14px; margin-bottom: 26px; }
+    #statsPanel h2 { margin: 0 0 10px; }
+    .st-bar-top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .st-mode { background:#262d3d; border-color:#33405a; }
+    .st-mode.on { background:#ffcb05; border-color:#ffcb05; color:#2b2100; font-weight:700; }
+    #stReadInfo { margin-top:6px; }
+    .st-cards { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0 6px; }
+    .st-card { flex:1; min-width:180px; background:#232a3a; border-radius:10px; padding:10px 14px; }
+    .st-card small { display:block; color:#9aa4b2; font-size:13px; }
+    .st-card b { font-size:22px; }
+    .st-card span { margin-left:8px; color:#9aa4b2; font-size:13px; }
+    .st-card.ok b { color:#00e676; } .st-card.bad b { color:#ff6e6e; }
+    .st-scroll, #stTable { overflow-x:auto; }
+    .st-table th, .st-table td { white-space:nowrap; }
+    .st-table th:first-child { position:sticky; left:0; z-index:1; }
+    .st-cell, .st-mcard { cursor:pointer; }
+    .st-cell:hover { background:#2a3550; }
+    .st-cell .st-t { font-weight:700; }
+    .st-p { color:#00e676; font-size:13px; } .st-u { color:#ff8a80; font-size:13px; }
+    .st-full { background:#11301f; } .st-low { background:#3a1d1d; }
+    .st-empty { color:#555; text-align:center; }
+    .st-bar { display:block; height:5px; background:#3a3f4b; border-radius:3px; margin-top:4px; overflow:hidden; }
+    .st-bar i { display:block; height:100%; background:linear-gradient(90deg,#00c853,#ffcb05); }
+    .st-link { cursor:pointer; text-decoration: underline dotted; }
+    .st-link:hover { color:#ffcb05; }
+    .st-mcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin-top:12px; }
+    .st-mcard { display:flex; flex-direction:column; gap:3px; text-align:left; background:#232a3a; border:1px solid #33405a; border-radius:12px; padding:12px; }
+    .st-mcard b { font-size:18px; } .st-mcard .st-t { font-size:17px; font-weight:700; }
+    .st-mcard small { color:#9aa4b2; }
+    .st-mcard:hover { border-color:#ffcb05; }
+    #stDetail:not(:empty) { margin-top:16px; background:#151a24; border-radius:10px; padding:12px; border:1px solid #2c3446; }
+    .st-dhead { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .st-dhead h3 { margin:0; flex-basis:100%; }
+    .st-chk { font-size:14px; }
+    .st-note { color:#9aa4b2; padding:10px; }
   </style>
 </head>
 <body>
   <h1>Quản lý tiền tháng theo lớp</h1>
 
+  <!-- ───────────── 📊 THỐNG KÊ ───────────── -->
+  <section id="statsPanel">
+    <h2>📊 Thống kê</h2>
+    <div class="st-bar-top">
+      <button class="st-mode on" data-mode="year">Theo năm</button>
+      <span id="stYearBox"><select id="stYear"></select></span>
+      <button class="st-mode" data-mode="all">Từ trước đến giờ</button>
+      <button class="st-mode" data-mode="month">Một tháng</button>
+      <span id="stMonthBox" style="display:none">
+        <select id="stMonth">
+          <option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option>
+          <option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option>
+          <option value="9">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option>
+        </select> / <select id="stMonthYear"></select>
+      </span>
+      <select id="stClass"><option value="all">Tất cả lớp</option></select>
+      <button id="stLoad" class="view">📊 Xem thống kê</button>
+    </div>
+    <div id="stReadInfo" class="hint">Bấm "Xem thống kê" để tải số liệu đã tổng hợp của mọi lớp, mọi tháng. Bấm vào ô / thẻ để xem danh sách chi tiết.</div>
+    <div id="stCards" class="st-cards"></div>
+    <div id="stTable"></div>
+    <div id="stDetail"></div>
+  </section>
+
+  <!-- ───────────── TỔNG HỢP TỪ GOOGLE SHEET ───────────── -->
+  <h2>Tổng hợp từ Google Sheet</h2>
   <div class="controls">
     <label>Lớp:
       <select id="classSelect">
@@ -41,30 +113,32 @@
       <select id="monthSelect">
         <option value="1">01</option><option value="2">02</option><option value="3">03</option>
         <option value="4">04</option><option value="5">05</option><option value="6">06</option>
-        <option value="7" selected>07</option><option value="8">08</option>
+        <option value="7">07</option><option value="8">08</option>
         <option value="9">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option>
       </select>
     </label>
     <label>Năm:
-      <input id="yearInput" type="number" value="2025" min="2020" max="2100" />
+      <input id="yearInput" type="number" value="2026" min="2020" max="2100" />
     </label>
 
     <button id="summarizeBtn" class="primary">Tổng hợp</button>
     <button id="paymentsBtn" class="secondary">Cập nhật nộp tiền</button>
-    <!-- mới -->
     <button id="viewBtn" class="view">Xem dữ liệu</button>
-    <button id="summarizeClassAllBtn" class="secondary" style="background:#00b8d4;border-color:#00b8d4;">
-      Tổng hợp CẢ NĂM lớp này
-    </button>
-    <button id="summarizeAllBtn" class="primary" style="background:#ff9100;border-color:#ff9100;">
-      Tổng hợp TẤT CẢ lớp (đến tháng mới nhất trong sheet)
-    </button>
   </div>
+  <div class="controls">
+    <button id="summarizeClassAllBtn" class="secondary" style="background:#00b8d4;border-color:#00b8d4;">Tổng hợp CẢ NĂM lớp này</button>
+    <button id="summarizeAllBtn" class="primary" style="background:#ff9100;border-color:#ff9100;">Tổng hợp TẤT CẢ lớp</button>
+    <label class="hint"><input type="checkbox" id="onlyYearChk" checked> Chỉ các tháng của năm đang chọn ở ô "Năm"</label>
+  </div>
+  <p class="hint">Chỉ học sinh có thay đổi mới được ghi lên Firebase. Bỏ dấu tích ở trên thì sẽ tổng hợp mọi tháng có cột nộp tiền trong sheet.</p>
 
   <div id="batchResultsBox" style="margin:12px 0; display:none;">
     <h3 style="margin-bottom:8px;">Kết quả tổng hợp hàng loạt</h3>
     <ul id="batchResultsList" style="list-style:none; padding:0; margin:0; max-height:320px; overflow-y:auto; font-size:14px;"></ul>
   </div>
+
+  <h3 id="summaryTitle"></h3>
+  <div class="st-scroll">
   <table id="summaryTable">
     <thead>
       <tr>
@@ -80,28 +154,17 @@
       <tr><td colspan="10">Chưa nộp</td><td id="totalUnpaid">0</td><td colspan="3"></td></tr>
     </tfoot>
   </table>
+  </div>
 
   <h2>Tổng hợp nhiều tháng theo lớp</h2>
-  <table id="multiMonthTable" border="1">
-    <thead>
-      <tr id="multiMonthHeader">
-        <th>Tên</th>
-        <th>Nickname</th>
-        <!-- Các cột tháng sẽ được thêm động -->
-      </tr>
-    </thead>
+  <button id="multiMonthBtn" class="view">Xem tổng hợp cả năm (lớp + năm đang chọn ở trên)</button>
+  <h3 id="multiMonthTitle"></h3>
+  <div class="st-scroll">
+  <table id="multiMonthTable">
+    <thead><tr id="multiMonthHeader"><th>Tên</th><th>Nickname</th></tr></thead>
     <tbody id="multiMonthBody"></tbody>
-    <tfoot>
-      <tr>
-        <td colspan="2">Tổng chưa nộp</td>
-        <td id="multiMonthTotal" colspan="12"></td>
-      </tr>
-    </tfoot>
   </table>
-
-  <!-- Thêm nút để gọi -->
-  <button id="multiMonthBtn">Xem tổng hợp cả năm</button>
-
+  </div>
 
   <script type="module" src="money.js"></script>
 </body>

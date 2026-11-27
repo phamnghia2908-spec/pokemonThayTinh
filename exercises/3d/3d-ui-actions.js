@@ -11,6 +11,7 @@
 import { ACTIONS, GAITS, SAY_PER_DAY } from './3d-data-actions.js';
 import { SKINS, HAIRS, STYLES, cleanLook } from './3d-char.js';
 import { Sfx } from './3d-sound.js';
+import { Speech } from './3d-ui-sound.js';
 
 const $ = id => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,12 +26,13 @@ function pickVoice() {
   } catch (e) { voice = null; }
 }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) { /* máy không có giọng đọc */ }
+/** Đọc to tiếng Anh — theo nút "Giọng đọc" riêng, KHÔNG phụ thuộc âm thanh game */
 export function speakEn(text) {
-  if (Sfx.muted) return;
+  if (!Speech.on()) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.1; if (voice) u.voice = voice;
+    u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.1; u.volume = Speech.vol(); if (voice) u.voice = voice;
     speechSynthesis.speak(u);
   } catch (e) { /* bỏ qua */ }
 }

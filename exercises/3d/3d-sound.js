@@ -5,17 +5,19 @@
  *  Sfx.thunder(power)      — sét / sấm   Sfx.wind(dur, power)     — gió lốc
  *  Sfx.click() / Sfx.select() / Sfx.tick() — giao diện chọn chiêu
  *  Sfx.win() / Sfx.lose()  — kết thúc trận
- * Bật/tắt: Sfx.setMuted(true|false) (lưu localStorage 't3d_mute').
+ * Bật/tắt: Sfx.setMuted(true|false) (lưu 't3d_mute'). Âm lượng: Sfx.setVolume(0..1) (lưu 't3d_vol').
+ * Tắt âm thanh game = tắt tiếng chiêu, tiếng nút, tiếng môi trường. GIỌNG ĐỌC tiếng Anh có nút riêng (3d-ui-sound.js).
  */
 let ctx = null, master = null, noiseBuf = null;
 let muted = localStorage.getItem('t3d_mute') === '1';
+let vol = (() => { const v = parseFloat(localStorage.getItem('t3d_vol')); return isNaN(v) ? 0.8 : Math.max(0, Math.min(1, v)); })();
 
 function ac() {
   if (!ctx) {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     ctx = new C();
-    master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : vol; master.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -66,7 +68,9 @@ const v = t => VOICE[t] || VOICE.normal;
 
 export const Sfx = {
   get muted() { return muted; },
-  setMuted(m) { muted = !!m; localStorage.setItem('t3d_mute', muted ? '1' : '0'); },
+  setMuted(m) { muted = !!m; localStorage.setItem('t3d_mute', muted ? '1' : '0'); if (master) master.gain.setTargetAtTime(muted ? 0 : vol, ctx.currentTime, 0.05); },
+  get volume() { return vol; },
+  setVolume(v) { vol = Math.max(0, Math.min(1, +v || 0)); localStorage.setItem('t3d_vol', String(vol)); if (master && !muted) master.gain.setTargetAtTime(vol, ctx.currentTime, 0.05); },
   unlock() { ac(); },
   /** Cho tiếng môi trường (3d-world-ambient.js) tự nối vòng lặp: { ctx, master, noiseBuf } hoặc null */
   audio() { const c = ac(); return c ? { ctx: c, master, noiseBuf } : null; },

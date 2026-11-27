@@ -17,6 +17,8 @@ import { PkmSprite } from './3d-sprites.js';
 import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { rewardMult, addReward } from './3d-battle.js';
+import { TIER_RULES, TIER_ORDER } from './3d-data-skills.js';
+const MED_CD = TIER_RULES.medium.cooldown ?? 2, HEAVY_N = TIER_RULES.heavy.streak ?? 3, MEGA_N = TIER_RULES.mega.streak ?? 5, MEGA_MAX = TIER_RULES.mega.perBattle ?? 1;
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -43,6 +45,7 @@ export class PvpBattle {
     this.oppId = this.match.opponentId;
     this.oppName = this.match.opponentName || 'Đối thủ';
     this.correct = 0; this.wrong = 0; this.total = 0;
+    this.sk = { streak: 0, cd: {}, megaUsed: 0 };      // chuỗi đúng / hồi chiêu — server gửi về sau mỗi lượt (round:result.sk)
     this.ended = false; this.answered = -1; this.anim = Promise.resolve();
     this.offs = [];
   }
@@ -264,18 +267,32 @@ export class PvpBattle {
     const sh = this._shield; if (!sh) return;
     this._shield = null; sh.off(); Core.scene.remove(sh.m); sh.m.geometry.dispose(); sh.m.material.dispose();
   }
+  // Chiêu riêng đủ 4 hạng (nhẹ/vừa/nặng/mega) — cùng luật với đánh quái; SERVER kiểm tra lại luật + nhân sát thương
   pool() {
-    const own = (this.mySkills || []).filter(k => k.tier === 'light');
+    const own = [...(this.mySkills || [])].sort((a, b) => (TIER_ORDER[a.tier] ?? 0) - (TIER_ORDER[b.tier] ?? 0));
     const ids = SKILL_LIST.map(k => k.id).filter(id => id !== this._lastShared);
     const sh = SKILL_LIST.find(k => k.id === ids[Math.floor(Math.random() * ids.length)]) || SKILL_LIST[0];
     this._lastShared = sh.id;
     return [...own, { ...sh, short: 'Chiêu chung · ' + sh.short }];
   }
+  /** Lý do khoá chiêu ở lượt NÀY (đã trả lời đúng → chuỗi +1; hồi chiêu đã trừ 1 cho lượt này) */
+  lockReason(k) {
+    const st = this.sk || {}, streak = (st.streak || 0) + 1, cd = Math.max(0, ((st.cd || {})[k.id] || 0) - 1);
+    if (k.tier === 'medium' && cd > 0) return `Hồi chiêu ${cd} lượt`;
+    if (k.tier === 'heavy' && streak < HEAVY_N) return `Cần ${HEAVY_N} lượt đánh đúng liên tiếp (${streak}/${HEAVY_N})`;
+    if (k.tier === 'mega' && (st.megaUsed || 0) >= MEGA_MAX) return 'Đã dùng trong trận này';
+    if (k.tier === 'mega' && streak < MEGA_N) return `Cần ${MEGA_N} lượt đánh đúng liên tiếp (${streak}/${MEGA_N})`;
+    return '';
+  }
   pickSkill() {
     const pool = this.pool();
+    const free = pool.filter(k => !this.lockReason(k));
     const col = '#' + typeColors(this.meType)[0].getHexString();
     const icon = k => SHARED_ICON[k.id] || (k.icon ? SVG(k.icon) : SHARED_ICON.tackle);
-    $('sp-list').innerHTML = pool.map(k => `<button class="sp-btn${k.tier ? ' tier-' + k.tier : ' shared'}" data-id="${k.id}" style="--c:${col}">${icon(k)}<b>${k.name}</b><small>${k.short}</small></button>`).join('');
+    $('sp-list').innerHTML = pool.map(k => {
+      const why = this.lockReason(k);
+      return `<button class="sp-btn${why ? ' lock' : ''}${k.tier ? ' tier-' + k.tier : ' shared'}" data-id="${k.id}" ${why ? 'disabled' : ''} style="--c:${col}">${icon(k)}<b>${k.name}</b><small>${why || k.short}</small></button>`;
+    }).join('');
     const box = $('skill-picker'); box.classList.add('show'); Sfx.click();
     return new Promise(resolve => {
       let done = false, left = PICK_SECONDS;
@@ -284,13 +301,14 @@ export class PvpBattle {
       const bar = $('sp-bar'); bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth;
       bar.style.transition = `width ${PICK_SECONDS}s linear`; bar.style.width = '0%';
       $('sp-time').textContent = left + 's';
-      const iv = setInterval(() => { left--; $('sp-time').textContent = Math.max(0, left) + 's'; Sfx.tick(); if (left <= 0) finish(pool[0].id); }, 1000);
+      const iv = setInterval(() => { left--; $('sp-time').textContent = Math.max(0, left) + 's'; Sfx.tick(); if (left <= 0) finish((free[0] || pool[0]).id); }, 1000);
     });
   }
 
   // ───────── server chốt lượt → phát hiệu ứng ─────────
   onRound(rr) {
     if (!this.ready || this.ended) return;
+    if (rr.sk) this.sk = rr.sk;
     $('skill-picker').classList.remove('show');
     const meAtk = (rr.primaryId ?? (rr.wasPrimary ? this.me : this.oppId)) === this.me;
     const hit = rr.primaryCorrect ?? rr.attackLanded;
