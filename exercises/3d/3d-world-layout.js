@@ -102,7 +102,15 @@ export function buildLayout(classNodes) {
       spotIdx.add(s, s.x - s.radius, s.z - s.radius, s.x + s.radius, s.z + s.radius);
       return s;
     });
-    return { ...Z, dir, side, entry: b, road, path: pathPts, spots, spacing };
+    // 5) HỒ sát hàng bài cuối (chốt 30/11): khu nào cũng có nước, bài cuối đứng ngay bờ cho dễ tìm.
+    //    Hồ là hình bầu dục: dọc theo hướng khu bán trục a, ngang bán trục b (rộng bằng hàng bài).
+    let lastF = entryF + 16;
+    for (const sp of spots) lastF = Math.max(lastF, (sp.x - Z.x) * dir.x + (sp.z - Z.z) * dir.y);
+    const la = 24, lb = Math.min(86, Math.sqrt(Math.max(0, Rin * Rin - (lastF + 30) ** 2)) - 4);
+    const lf = Math.min(lastF + 9 + la, ZONE_R - la - 6);
+    const lc = P(lf, 0);
+    const lake = { x: lc.x, z: lc.z, ux: dir.x, uz: dir.y, a: la, b: Math.max(34, lb) };
+    return { ...Z, dir, side, entry: b, road, path: pathPts, spots, spacing, lake };
   });
 
   // 3) quảng trường: 1 vòng đường đá quanh + 5 nhánh (đã có ở trên)
@@ -118,8 +126,22 @@ export function buildLayout(classNodes) {
   gates.push({ id: 'plaza', x: 0, z: 0, name: 'Cổng điện quảng trường', plaza: true });
   gates.forEach(g => spotIdx.add({ gate: g, x: g.x, z: g.z, radius: 4 }, g.x - 4, g.z - 4, g.x + 4, g.z + 4));
 
+  const lakes = zones.map(z => z.lake);
   return {
-    zones, gates, lines,
+    zones, gates, lines, lakes,
+    /** Độ "trong hồ" 0…1 tại điểm canon (1 = giữa hồ). e: khoảng cách chuẩn hoá tới tâm (<1 là trong hồ) */
+    lakeAt(x, z) {
+      x = wrap(x); z = wrap(z);
+      let best = 9;
+      for (const L of lakes) {
+        const dx = wrap(x - L.x), dz = wrap(z - L.z);
+        if (Math.abs(dx) > 120 || Math.abs(dz) > 120) continue;
+        const u = (dx * L.ux + dz * L.uz) / L.a, v = (-dx * L.uz + dz * L.ux) / L.b;
+        const e = Math.hypot(u, v) + (pnoise(x, z, 18, 77) - 0.5) * 0.28;
+        if (e < best) best = e;
+      }
+      return best;
+    },
     /** Khoảng cách (m) tới đường gần nhất, tính cả bề rộng. Toạ độ thật bất kỳ */
     pathDist(x, z) {
       x = wrap(x); z = wrap(z);

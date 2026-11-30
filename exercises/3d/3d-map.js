@@ -13,6 +13,7 @@ import { initFX, glow, shockRing, sparkBurst, tween } from './3d-skill.js';
 import { Battle } from './3d-battle.js';
 import { Weather, pickWeather, PRESETS, minutesToNextHour, weatherIcon } from './3d-weather.js';
 import { Sfx } from './3d-sound.js';
+import { startPlaytime, isOver, lockNow } from './3d-playtime.js';
 import { REGIONS, ALL_CLASSES, loadLessons, findTodayId, getPassed, getTeam, setMission, trainerClass, randomLessonNode } from './3d-data.js';
 import { pickSpecies, wildInfo, RARITY, WILD_COUNT, WILD_RESPAWN, HITS_BY_STARS, QUICK_MAX_STARS, AGGRO_RATE } from './3d-wildlife.js';
 import { QuickFight } from './3d-quickfight.js';
@@ -40,6 +41,9 @@ const H = (x, z) => (S.world ? S.world.heightAt(x, z) : 0);
 
 // ───────────────────────── Khởi động ─────────────────────────
 async function main() {
+  // Giới hạn thời gian chơi 3D mỗi ngày (Secret PLAY_MINUTES): hết giờ thì khoá, không dựng thế giới
+  if (isOver()) { lockNow({ onLoad: true }); return; }
+  startPlaytime();
   initCore($('c'));
   initFX(Core.scene, $('fx-layer'));
   Perf.onChange = (t, reason) => {
@@ -930,7 +934,7 @@ function drawMini() {
   g.fillStyle = '#e5483b'; g.strokeStyle = '#fff'; g.lineWidth = 2;
   g.beginPath(); g.arc(mx(S.T.pos.x), mz(S.T.pos.z), 5.5, 0, 7); g.fill(); g.stroke();
   // hướng camera
-  const a = Core.CAM.yaw;
+  const a = Core.CAM.viewYaw;
   g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(mx(S.T.pos.x), mz(S.T.pos.z)); g.lineTo(mx(S.T.pos.x - Math.sin(a) * 14), mz(S.T.pos.z - Math.cos(a) * 14)); g.stroke();
 }
@@ -955,7 +959,7 @@ function tick(dt) {
   updateTrainer(dt);
   checkEncounter(dt);
   if (!S.battle) Core.CAM.focus.set(S.T.pos.x, S.T.pos.y, S.T.pos.z);
-  updateSprites(dt, Core.CAM.target, Core.CAM.dist * (Core.aspectFactor || 1) * 1.2);
+  updateSprites(dt, Core.CAM.target, Core.CAM.dist * Core.CAM._u.zoom * (Core.aspectFactor || 1) * 1.2);
   hudT += dt; fpsN++; fpsT += dt; wT += dt;
   if (hudT > 0.25) { drawMini(); loadNearby(); applyWildCap(); hudT = 0; }
   if (wT > 30) { wT = 0; applyWeather(false); updateWeatherChip(); }

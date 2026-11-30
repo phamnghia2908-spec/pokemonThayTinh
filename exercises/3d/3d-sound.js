@@ -17,6 +17,7 @@ function ac() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     ctx = new C();
+    window.__t3dAudioCtx = ctx;   // 3d-playtime.js tắt tiếng khi hết giờ
     master = ctx.createGain(); master.gain.value = muted ? 0 : vol; master.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);

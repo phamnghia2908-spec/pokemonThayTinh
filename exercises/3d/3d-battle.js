@@ -7,8 +7,10 @@
  *  - Tính điểm / mở khoá bài dùng NGUYÊN pkm_score.js (chung tiến độ với bản cũ):
  *    tối thiểu 10 câu, checkpoint mỗi 5 câu, đúng ≥80% thì mở khoá.
  */
+import { CamPad } from './3d-campad.js';
+import { dayKey } from './3d-daily.js';
 import { THREE, Core, setFocusRect, isPortrait, worldToScreen } from './3d-core.js';
-import { playSkill, marker, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
+import { playSkill, marker, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { pokeInfo, getPassed } from './3d-data.js';
 
@@ -22,7 +24,7 @@ const $ = id => document.getElementById(id);
 const V = () => new THREE.Vector3();
 
 // Công thức chỉ số GIỮ NGUYÊN pkm_battle.js (calculateStats), trận 1 con → hệ số máu x45
-function calcStats(pkm, isEnemy) {
+export function calcStats(pkm, isEnemy) {
   const s = pkm.baseStats || {};
   let hp = parseInt(s.hp) || 20, atk = parseInt(s.atk) || 20, def = parseInt(s.def) || 15, sAtk = parseInt(s.sAtk) || 20;
   if (!isEnemy) {
@@ -39,11 +41,10 @@ function calcStats(pkm, isEnemy) {
 }
 
 const PICK_SECONDS = 3;       // thời gian chọn chiêu (giống pkm_skill_aoe)
-import { TIER_RULES, TIER_ORDER, TIER_DMG } from './3d-data-skills.js';
-const MEDIUM_COOLDOWN = TIER_RULES.medium.cooldown ?? 2;   // chiêu vừa: nghỉ N lượt sau khi dùng
-const HEAVY_STREAK = TIER_RULES.heavy.streak ?? 3;         // chiêu nặng: cần đúng N câu liên tiếp
-const MEGA_STREAK = TIER_RULES.mega.streak ?? 5;           // chiêu mega: cần đúng N câu liên tiếp…
-const MEGA_PER_BATTLE = TIER_RULES.mega.perBattle ?? 1;    // …và mỗi trận dùng tối đa N lần
+import { TIER_ORDER, TIER_DMG, skillCooldown } from './3d-data-skills.js';
+// Luật chiêu: chỉ còn HỒI CHIÊU theo hạng (nhẹ 1 · vừa 2 · nặng 3 · mega 4 · tự do 1 lượt)
+/** độ mạnh để xếp/tự chọn: mega > nặng > vừa > nhẹ > tự do */
+export const rankOf = k => (k.tier ? (TIER_ORDER[k.tier] ?? 0) + 1 : 0) * 10 + (SKILL_MULT[k.id] || 1);
 
 // Hệ số theo chiêu (chiêu mạnh hơn một chút để vẫn hạ quái đúng khoảng lượt)
 // 5 chiêu mạnh NGANG NHAU (chọn theo sở thích, không thiệt) → hạ quái đúng khoảng lượt
@@ -73,6 +74,9 @@ function boostResult(result) {
   return { exp, dv };
 }
 
+/** Dòng phụ dưới tên chiêu: tên Việt · tên Pokémon */
+export const viSub = (id, who) => SKILL_VI[id] ? `${SKILL_VI[id]} · ${who}` : who;
+
 export class Battle {
   /**
    * opts = { wild:{p:PkmSprite,pos,node,zone}, lead:PkmSprite, leadData, trainer:{obj,pos}, isBoss }
@@ -89,7 +93,8 @@ export class Battle {
   stage() {
     const w = this.wild, L = this.lead;
     const tp = this.trainer.pos;
-    const hAt = (x, z) => (this.world ? this.world.heightAt(x, z) : 0);
+    // trên nước: đứng trên mặt nước (trận với Pokémon hệ Nước ngoài xa bờ / đang lướt nước)
+    const hAt = (x, z) => (this.world ? Math.max(this.world.heightAt(x, z), this.world.waterY ?? -1e9) : 0);
     const ok = (x, z) => (this.world ? this.world.isWalkable(x, z) : true);
     const gap = Math.max(4.2, 3.2 + (w.p.width + L.width) * 0.5);
     // hướng tiếp cận: từ phía người chơi; nếu chỗ đứng là nước/vách đá thì xoay dần tìm chỗ đứng được
@@ -168,6 +173,7 @@ export class Battle {
 
   /** Đổi góc nhìn trong trận (nút trên thanh trên cùng) */
   toggleCam() {
+    CamPad.reset();   // bấm đổi góc chuẩn → bỏ phần tự chỉnh
     this.camMode = this.camMode === 'low' ? 'iso' : 'low';
     this.setCamMode && this.setCamMode(this.camMode);
     this.layout();
@@ -206,7 +212,7 @@ export class Battle {
     this.mePower = cpPower(this.meCP);
     const st = info.stats || {};
     this.enCP = calcCP({ hp: st.hp || 50, atk: st.attack || 50, def: st.defense || 50, sAtk: st['special-attack'] || 50 }, Math.max(1, Math.round(this.level / 2)));
-    this.enPower = cpPower(this.enCP) * (this.isBoss ? 1.15 : this.isMini ? 0.85 : 1);
+    this.enPower = Math.min(2.2, cpPower(this.enCP) * (this.isBoss ? 1.15 : this.isMini ? 0.85 : 1));
     this.typeSkills = await loadTypeSkills(this.meType);
     this.enTypeSkills = await loadTypeSkills(this.enemyType);
     this.streak = 0; this.cd = {}; this.roundShared = null; this._lastShared = null;
@@ -297,36 +303,35 @@ export class Battle {
   }
 
   // ───────── bảng chọn chiêu ─────────
-  // Mỗi lượt: các chiêu RIÊNG của hệ (nhẹ / vừa / nặng) + 1 chiêu CHUNG ngẫu nhiên (đổi mỗi lượt).
-  //   nhẹ: dùng thoải mái · vừa: hồi chiêu 2 lượt · nặng: mở khi đúng 3 câu liên tiếp (dùng xong đếm lại)
+  // Mỗi lượt: các chiêu RIÊNG của hệ (mega / nặng / vừa / nhẹ) + 1 chiêu TỰ DO ngẫu nhiên (đổi mỗi lượt).
+  //   Chỉ còn luật HỒI CHIÊU: mega 4 · nặng 3 · vừa 2 · nhẹ 1 · tự do 1 lượt (xem TIER_RULES)
   rollShared() {
-    const ids = SKILL_LIST.map(k => k.id).filter(id => id !== this._lastShared);
+    let ids = SKILL_LIST.map(k => k.id).filter(id => id !== this._lastShared && !(this.cd[id] > 0));
+    if (!ids.length) ids = SKILL_LIST.map(k => k.id);
     this.roundShared = ids[Math.floor(Math.random() * ids.length)];
     this._lastShared = this.roundShared;
   }
   pool() {
     const shared = SKILL_LIST.find(k => k.id === this.roundShared) || SKILL_LIST[0];
-    const own = [...(this.typeSkills || [])].sort((a, b) => (TIER_ORDER[a.tier] ?? 0) - (TIER_ORDER[b.tier] ?? 0));
-    return [...own, { ...shared, short: 'Chiêu chung · ' + shared.short }];
+    const own = [...(this.typeSkills || [])].sort((a, b) => (TIER_ORDER[b.tier] ?? 0) - (TIER_ORDER[a.tier] ?? 0));
+    return [...own, { ...shared, short: 'Tự do · ' + shared.short }];
   }
   lockReason(k) {
-    if (k.tier === 'medium' && (this.cd[k.id] || 0) > 0) return `Hồi chiêu ${this.cd[k.id]} lượt`;
-    if (k.tier === 'heavy' && (this.streak || 0) < HEAVY_STREAK) return `Cần ${HEAVY_STREAK} câu đúng liên tiếp (${this.streak || 0}/${HEAVY_STREAK})`;
-    if (k.tier === 'mega' && (this.megaUsed || 0) >= MEGA_PER_BATTLE) return 'Đã dùng trong trận này';
-    if (k.tier === 'mega' && (this.streak || 0) < MEGA_STREAK) return `Cần ${MEGA_STREAK} câu đúng liên tiếp (${this.streak || 0}/${MEGA_STREAK})`;
-    return '';
+    const n = this.cd[k.id] || 0;
+    return n > 0 ? `Hồi chiêu ${n} lượt` : '';
   }
   available() { return this.pool().filter(k => !this.lockReason(k)).map(k => k.id); }
-  /** ghi nhận chiêu vừa dùng: vừa → hồi 2 lượt, nặng → đếm chuỗi lại từ đầu */
+  /** chiêu MẠNH nhất đang dùng được (hết giờ chọn → tự chọn cái này) */
+  strongest() { const f = this.pool().filter(k => !this.lockReason(k)); f.sort((a, b) => rankOf(b) - rankOf(a)); return f[0]?.id || 'tackle'; }
+  /** chiêu YẾU nhất đang dùng được (trả lời sai → đánh hụt bằng chiêu này, đỡ phí chiêu mạnh) */
+  weakest() { const f = this.pool().filter(k => !this.lockReason(k)); f.sort((a, b) => rankOf(a) - rankOf(b)); return f[0]?.id || 'tackle'; }
+  /** ghi nhận chiêu vừa dùng → hồi N lượt theo hạng */
   useSkill(id) {
     const k = this.pool().find(x => x.id === id);
-    if (k?.tier === 'medium') this.cd[id] = MEDIUM_COOLDOWN + 1;   // +1 vì cuối lượt này đã trừ 1
-    if (k?.tier === 'heavy') this.streak = 0;
-    if (k?.tier === 'mega') { this.streak = 0; this.megaUsed = (this.megaUsed || 0) + 1; }
+    if (k) this.cd[id] = skillCooldown(k.tier) + 1;   // +1 vì cuối lượt này đã trừ 1
   }
   endRoundCooldown() { Object.keys(this.cd).forEach(id => { this.cd[id] = Math.max(0, this.cd[id] - 1); }); }
   pickSkill() {
-    const avail = this.available();
     const box = $('skill-picker');
     const [c1] = typeColors(this.meType);
     const col = '#' + c1.getHexString();
@@ -350,7 +355,7 @@ export class Battle {
       $('sp-time').textContent = left + 's';
       const iv = setInterval(() => {
         left--; $('sp-time').textContent = Math.max(0, left) + 's'; Sfx.tick();
-        if (left <= 0) finish(avail[Math.floor(Math.random() * avail.length)]);
+        if (left <= 0) finish(this.strongest());
       }, 1000);
     });
   }
@@ -377,7 +382,7 @@ export class Battle {
     const side = V().set(-this.dir.z, 0, this.dir.x);
     const to = V().copy(home).addScaledVector(side, (Math.random() - 0.5) * 1.8).addScaledVector(this.dir, (Math.random() - 0.5) * 0.8);
     if (this.world && !this.world.isWalkable(to.x, to.z)) return;
-    to.y = this.world ? this.world.heightAt(to.x, to.z) : home.y;
+    to.y = this.world ? Math.max(this.world.heightAt(to.x, to.z), this.world.waterY ?? -1e9) : home.y;
     const from = unit.group.position.clone();
     this._moving = true;
     dust(from, 4);
@@ -410,7 +415,7 @@ export class Battle {
     // ĐỊCH đánh trước — luôn trúng
     const tbE = window.PkmTypeChart?.isSuperEffective?.(this.enemyType, this.meType) ? 1.1 : 1;
     const dmgE = Math.max(1, Math.ceil(this.ms.maxHp / this.turnsToKO * (SKILL_MULT[plan.en] || 1) * (TIER_DMG[skillTier(plan.en)] || 1) * tbE * rnd(0.95, 1.05)));
-    this.banner(SKILL_NAMES[plan.en], this.enemyName, '#' + typeColors(this.enemyType)[0].getHexString());
+    this.banner(SKILL_NAMES[plan.en], viSub(plan.en, this.enemyName), '#' + typeColors(this.enemyType)[0].getHexString());
     this.fx?.({ k: 'skill', skill: plan.en, by: 'wild', hit: true });
     await playSkill(plan.en, {
       attacker: this.wild.p, target: this.lead, type: this.enemyType, missed: false, power: this.enPower,
@@ -421,14 +426,14 @@ export class Battle {
 
     // TA đánh sau — trả lời đúng thì CHỌN CHIÊU (3 giây), sai thì đánh hụt bằng chiêu kế tiếp
     if (correct) plan.me = await this.pickSkill();
-    else { const av = this.available(); plan.me = av[Math.floor(Math.random() * av.length)]; }
+    else plan.me = this.weakest();
     this.useSkill(plan.me);
     this.endRoundCooldown();
     if (this.ended) return;
     const tbM = window.PkmTypeChart?.isSuperEffective?.(this.meType, this.enemyType) ? 1.1 : 1;
     const dmgM = Math.max(1, Math.ceil(this.es.maxHp / this.hits * (SKILL_MULT[plan.me] || 1) * (TIER_DMG[skillTier(plan.me)] || 1) * tbM * rnd(0.98, 1.04)));
     this.fx?.({ k: 'skill', skill: plan.me, by: 'me', hit: !!correct });
-    this.banner(SKILL_NAMES[plan.me], correct ? this.meName : 'Trả lời sai — đánh hụt!', correct ? '#' + typeColors(this.meType)[0].getHexString() : '#8a96a8');
+    this.banner(SKILL_NAMES[plan.me], correct ? viSub(plan.me, this.meName) : 'Trả lời sai — đánh hụt!', correct ? '#' + typeColors(this.meType)[0].getHexString() : '#8a96a8');
     await playSkill(plan.me, {
       attacker: this.lead, target: this.wild.p, type: this.meType, missed: !correct, power: this.mePower,
       onImpact: once(() => { this.hit('en', dmgM, tbM > 1); }),
@@ -536,6 +541,8 @@ export class Battle {
       if (kind === 'win') { const m = rewardMult().total * (this.aggressive ? 1.5 : 1); const h = Math.max(1, this.hits || 1); const e = Math.round(2 * h * m), d = Math.round(1 * h * m); addReward(e, d); this.extra = { exp: e, dv: d }; }
     } else if (kind === 'win' || kind === 'lose') {
       // pkm_score chốt điểm mỗi 5 câu rồi đếm lại → xét mở khoá bài theo CẢ TRẬN ở đây
+      // ĐÃ CHƠI HẾT bài hôm nay (thắng hay thua đều tính, bỏ chạy thì không) → mở các trận khác
+      try { const ms = JSON.parse(localStorage.getItem('current_mission') || '{}'); if (ms.type === 'island' && !this.isBoss) localStorage.setItem('t3d_lesson_day', dayKey()); } catch (e) { /* */ }
       result = PS.finishMatch({ won: kind === 'win', minQuestions: 0, allowLessonUnlock: false });
       if (kind === 'win') this.unlockLesson(result);
       const bx = boostResult(result); this.extra.exp += bx.exp; this.extra.dv += bx.dv;
@@ -722,4 +729,4 @@ const SKILL_ICON = {
 
 const BALL_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#1b1b22" stroke-width="2"/><path d="M2 12a10 10 0 0 1 20 0z" fill="#e8352b" stroke="#1b1b22" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="#fff" stroke="#1b1b22" stroke-width="2"/></svg>`;
 
-function once(fn) { let did = false; return (...a) => { if (did) return; did = true; fn(...a); }; }
+export function once(fn) { let did = false; return (...a) => { if (did) return; did = true; fn(...a); }; }

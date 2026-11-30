@@ -161,7 +161,8 @@
         const SAVE_KEYS = [
             'pkm_inventory', 'pkm_global_exp', 'pkm_global_dv',
             'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids', 'pkm_garden_state',
-            't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak'
+            't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak',
+            'pkm_evo_stones', 'pkm_lv_v2', 't3d_playtime', 't3d_dex', 't3d_medals', 't3d_medal_sets'
         ];
 
         function updateProfileUI() {
@@ -175,8 +176,18 @@
                 localStorage.getItem('pkm_global_dv') || '0';
         }
 
+        /* Hệ cấp mới 1–100 (pkm_level_rules.js): lần đầu đưa mọi Pokémon về Lv.1 và trả lại EXP.
+           Chỉ chạy SAU khi đã tải dữ liệu từ Firebase (lỗi mạng thì để lần sau) → không trả EXP 2 lần. */
+        function runLevelMigration() {
+            try {
+                const back = window.PKM_RULES ? window.PKM_RULES.migrate() : 0;
+                if (back > 0) setTimeout(() => alert(`🎉 Hệ thống nâng cấp mới: Pokémon giờ lên tới Lv.100 và tiến hoá đúng cấp như game thật!\n\nMọi Pokémon được đưa về Lv.1 và bạn được trả lại ${back} EXP để nâng cấp lại.`), 400);
+            } catch (e) { console.warn('migrate', e); }
+        }
+
         async function loadDataFromFirebase() {
             if (localStorage.getItem('pkm_data_synced') === 'true') {
+                runLevelMigration();
                 updateProfileUI();
                 return;
             }
@@ -194,15 +205,22 @@
                     const data = snap.data();
                     SAVE_KEYS.forEach(k => {
                         if (data[k] !== undefined) {
+                            // thời gian chơi 3D: cùng ngày thì giữ số lớn hơn (máy này / Firebase)
+                            if (k === 't3d_playtime') {
+                                try { const a = JSON.parse(localStorage.getItem(k) || 'null'), b = data[k];
+                                      if (a && b && a.d === b.d && a.s > b.s) return; } catch (e) { /* */ }
+                            }
                             const val = typeof data[k] === 'object' ? JSON.stringify(data[k]) : data[k];
                             localStorage.setItem(k, val);
                         }
                     });
                     localStorage.setItem('pkm_data_synced', 'true');
                     if (toast) toast.innerText = '✅ Đồng bộ thành công!';
+                    runLevelMigration();
                 } else {
                     localStorage.setItem('pkm_data_synced', 'true');
                     if (toast) toast.innerText = '📱 Dùng dữ liệu local.';
+                    runLevelMigration();
                 }
             } catch (err) {
                 console.warn("⚠️ Lỗi Firebase:", err.message);
@@ -219,7 +237,7 @@
     <script type="module" src="pkm_sync_score.js"></script>
     <!-- ✅ nạp file đồng bộ EXP/Danh vọng/kho đồ (trước đây chỉ có ở pkm_results.html,
          giờ nút Thoát ở đây gọi luôn để không phải tự vào đó bấm nút nữa) -->
-    <script type="module" src="pkm_sync_progress.js"></script>
+    <script type="module" src="pkm_sync_progress.js?v=20261128a1"></script>
     <script>
         // Bấm "Thoát" giờ lưu CẢ 2 nơi cùng lúc: điểm học tập (như cũ) VÀ
         // EXP/Danh vọng/kho đồ (trước đây phải tự vào pkm_results.html bấm nút
@@ -243,6 +261,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
     <script src="pkm_presence.js"></script>
     <script src="global-config.js"></script>
+    <script src="pkm_evolution_data.js?v=20261128a1"></script>
+    <script src="pkm_level_rules.js?v=20261128a1"></script>
     <script src="pkm_random.js"></script>
 <!-- Logic thị trấn: di chuyển, chuyển khu vực, hộp thoại -->
 <script src="pkm_garden_tree.js"></script>

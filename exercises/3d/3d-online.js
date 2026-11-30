@@ -10,6 +10,8 @@
  *  - Server: pkm_world3d_server.js (sự kiện w3:*) + server.js (thách đấu / trận đấu như cũ).
  *  - Không có mạng / bị chặn → game vẫn chơi một mình bình thường.
  */
+import { addAura } from './3d-aura.js';
+import { MOUNT_ACTS, placeMounted, releaseLead, FLY_H } from './3d-mount.js';
 import { THREE, Core } from './3d-core.js';
 import { PkmSprite } from './3d-sprites.js';
 import { playSkill, popText, glow, tween } from './3d-skill.js';
@@ -81,6 +83,11 @@ class Remote {
     if (m.fight) this.startFight(m.fight, true);
     this.place();
   }
+  /** Bạn cùng nhóm: bảng tên nền xanh lá */
+  setParty(on) {
+    if (this._party === on) return; this._party = on;
+    this.tag.userData.draw([{ text: (on ? '👥 ' : '') + this.name }, { text: 'Lớp ' + (this.className || '?'), font: '700 22px system-ui, sans-serif', color: on ? '#d8ffe6' : '#ffd27a' }], on ? 'rgba(26,140,72,.88)' : undefined);
+  }
   setStatus(st) {
     this.status = st;
     this.icon.visible = st === 'in_match' || !!this.fight;
@@ -88,6 +95,7 @@ class Remote {
   ensureLead() {
     if (this.lead || !this.pkmId) return;
     this.lead = new PkmSprite(this.pkmId, { scale: 0.85 });
+    addAura(this.lead, this.pkmId);                 // 4★/5★: hào quang VIP
     this.lead.group.position.copy(this.leadPos);
     Core.scene.add(this.lead.group);
     this.lead.load(60);
@@ -102,10 +110,14 @@ class Remote {
     this.char.group.rotation.y = this.ry;
   }
   /** Bạn ấy làm hoạt động (null = thôi) */
-  setAct(a) { this.act = a; this.char.play(a); }
+  setAct(a) {
+    if (MOUNT_ACTS[this.act] && !MOUNT_ACTS[a]) releaseLead(this.lead);
+    this.act = a; this.char.play(a === 'surf' ? 'ride' : a === 'shoulder' ? null : a);
+  }
   setLook(l) { if (!l) return; this.char.setLook(l); dressChibi(this.char, gearFromLook(l.eq), true); }
   update(dt, show, showLead) {
-    if (this.inPvp) show = false;                  // đang đấu với mình: trận đấu đã vẽ Pokémon của bạn ấy
+    if (this.inPvp) show = false;
+    if (this.inCoop) showLead = false;             // đang đánh cùng mình: Pokémon của bạn ấy do 3d-coop.js vẽ                  // đang đấu với mình: trận đấu đã vẽ Pokémon của bạn ấy
     this.group.visible = show;
     // nội suy mượt tới vị trí server gửi; xa quá thì nhảy luôn
     const d = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z);
@@ -121,7 +133,8 @@ class Remote {
     this.lastPos.copy(this.pos);
     if (show) {
       const swim = this.act === 'swim' && this.ctx.waterY != null && this.ctx.heightAt(this.pos.x, this.pos.z) < this.ctx.waterY - 0.1;
-      this.char.update(dt, Math.min(sp, 7), swim);
+      const seated = this.act === 'ride' || this.act === 'surf' || this.act === 'fly';
+      this.char.update(dt, seated ? 0 : Math.min(sp, 7), swim);
       const e = LOOP_EMO[this.act];
       if (e && this.ctx.fxAllowed()) { this.emoT -= dt; if (this.emoT <= 0) { this.emoT = e[1]; emote(Core.scene, V(this.pos.x, this.group.position.y + e[2], this.pos.z), e[0], 0.32); } }
     }
@@ -143,12 +156,21 @@ class Remote {
       }
       this.leadPos.y = H(this.leadPos.x, this.leadPos.z);
       this.lead.group.position.copy(this.leadPos);
+      // bạn ấy đang cưỡi / lướt nước / bay / ôm (3d-mount.js)
+      if (MOUNT_ACTS[this.act] && !this.ghost) {
+        const g = H(this.pos.x, this.pos.z), wy = this.ctx.waterY ?? -0.55;
+        this.flyAlt = this.act === 'fly' ? (this.flyAlt || 0) + (FLY_H - (this.flyAlt || 0)) * Math.min(1, dt * 1.6) : 0;
+        const base = this.act === 'fly' ? Math.max(g, wy) + this.flyAlt : this.act === 'surf' ? Math.max(g, wy) : g;
+        placeMounted(this.act, this.group, this.lead, this.pos.x, this.pos.z, base, this.ry);
+        this.leadPos.set(this.pos.x, base, this.pos.z);
+      }
     }
     if (this.ghost) this.ghost.group.visible = show && !this.ghost.caught;
   }
   // ── cảnh đánh quái của bạn này (cách B) ──
   startFight(f, late) {
     this.endFight(true);
+    if (this.inCoop) return;                       // đang đánh cùng mình: trận đã vẽ sẵn
     this.fight = f;
     this.icon.visible = true;
     if (!this.ctx.fxAllowed()) return;
@@ -224,7 +246,14 @@ export const Online = {
     s.on('w3:status', d => { const r = this.bySid(d.sid); if (r) r.setStatus(d.status); this.emit('roster'); });
     // chat trong map (3d-social.js vẽ bong bóng + lịch sử)
     s.on('w3:chat', m => this.emit('chat', m));
-    s.on('w3:chat_err', d => this.emit('toast', ({ fast: 'Gửi chậm lại chút nhé!', limit: 'Bạn nhắn nhiều quá, nghỉ 1 phút nhé.', gone: 'Bạn ấy đã rời map.' })[d.reason] || 'Chưa gửi được tin nhắn.'));
+    s.on('w3:chat_err', d => this.emit('toast', ({ fast: 'Gửi chậm lại chút nhé!', limit: 'Bạn nhắn nhiều quá, nghỉ 1 phút nhé.', gone: 'Bạn ấy đang offline.', not_friend: 'Chỉ nhắn riêng được với bạn bè (2 bên đã kết bạn).', no_party: 'Bạn chưa ở trong nhóm nào.' })[d.reason] || 'Chưa gửi được tin nhắn.'));
+    // bạn bè · nhóm · cùng nhóm đánh quái (3d-friends.js, 3d-party.js)
+    s.on('w3:friend:ping', d => this.emit('friendPing', d));
+    s.on('w3:party', st => { this.party = st; this.emit('party', st); });
+    s.on('w3:party:invite', d => this.emit('partyInvite', d));
+    s.on('w3:party:note', d => this.emit('toast', '👥 ' + d.text));
+    s.on('w3:party:pos', arr => { this.partyPos = arr; this.emit('partyPos', arr); });
+    s.on('w3:coop', d => this.emit('coop', d));
     s.on('w3:avatar', d => { const r = this.bySid(d.sid); if (r) r.setAvatar(d.pkmId); });
     s.on('w3:act', d => { const r = this.bySid(d.sid); if (r) r.setAct(d.a || null); });
     s.on('w3:look', d => { const r = this.bySid(d.sid); if (r) r.setLook(d.look); });
@@ -267,7 +296,8 @@ export const Online = {
         else this.status(res && res.reason === 'full' ? 'Map đông quá — đang chơi một mình' : 'Chơi một mình');
         return;
       }
-      this.sid = res.you.sid;
+      this.sid = res.you.sid; this.key = res.key || this.key;
+      if (this._friendKeys) s.emit('w3:friends', { keys: this._friendKeys });
       this.clear();
       res.members.forEach(m => this.add(m));
       this.count(); this.emit('roster');
@@ -307,7 +337,34 @@ export const Online = {
     const hit = raycaster.intersectObjects(meshes, false)[0];
     return hit ? hit.object.userData.remote : null;
   },
-  chat(text, to) { const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:chat', { text, to: to || undefined }); },
+  /** Chat: o = { ch: 'world' | 'party' | 'friend', toKey } */
+  chat(text, o = {}) {
+    const s = this.socket; if (!(s && s.connected && this.sid)) return;
+    if (typeof o !== 'object') o = { to: o };   // kiểu cũ: chat(text, sid)
+    s.emit('w3:chat', { text, ch: o.ch, toKey: o.toKey || undefined, to: o.to || undefined });
+  },
+  get ready() { const s = this.socket; return !!(s && s.connected && this.sid); },
+  /** Báo server danh sách bạn (để nhắn riêng + hỏi ai online) */
+  setFriends(keys) { this._friendKeys = keys.slice(0, 40); if (this.ready) this.socket.emit('w3:friends', { keys: this._friendKeys }); },
+  presence(keys) {
+    return new Promise(res => {
+      if (!this.ready || !keys.length) return res([]);
+      const t = setTimeout(() => res([]), 5000);
+      this.socket.emit('w3:presence', { keys }, r => { clearTimeout(t); res(Array.isArray(r) ? r : []); });
+    });
+  },
+  friendPing(toKey, kind) { if (this.ready) this.socket.emit('w3:friend:ping', { toKey, kind }); },
+  partyInvite(target) {
+    return new Promise(res => {
+      if (!this.ready) return res({ ok: false, reason: 'offline' });
+      this.socket.emit('w3:party:invite', target, r => res(r || { ok: false }));
+    });
+  },
+  partyAnswer(id, yes) { return new Promise(res => { if (!this.ready) return res({ ok: false }); this.socket.emit('w3:party:answer', { id, yes }, r => res(r || { ok: false })); }); },
+  partyLeave() { if (this.ready) this.socket.emit('w3:party:leave'); this.party = null; this.emit('party', null); },
+  partyKick(key) { if (this.ready) this.socket.emit('w3:party:kick', { key }); },
+  partyLead(key) { if (this.ready) this.socket.emit('w3:party:lead', { key }); },
+  coop(o) { if (this.ready) this.socket.emit('w3:coop', o); },
   setBusy(v) { this.busy = !!v; const s = this.socket; if (s && s.connected) s.emit('presence:status', { busy: this.busy }); },
   fx(o) {
     const s = this.socket; if (!(s && s.connected && this.sid)) return;

@@ -62,7 +62,7 @@ export class QuickFight {
     const walkable = (x, z) => !this.world || this.world.isWalkable(x, z);
     const spot = V().copy(w.pos).addScaledVector(this.dir, -gap).addScaledVector(side, 0.5);
     if (!walkable(spot.x, spot.z)) spot.copy(L.group.position);
-    spot.y = this.world ? this.world.heightAt(spot.x, spot.z) : spot.y;
+    spot.y = this.world ? Math.max(this.world.heightAt(spot.x, spot.z), this.world.waterY ?? -1e9) : spot.y;
     this.leadHome = spot;
     const tp = this.trainer.pos, T0 = tp.clone();
     const tSpot = V().copy(spot).addScaledVector(this.dir, -(1.4 + L.width * 0.35)).addScaledVector(side, -0.9);

@@ -54,7 +54,7 @@ function calculateCP(pkm) {
 
     // Áp dụng công thức chuẩn từ hệ thống egg.js / pkm_list.js
     const baseCP = (hp * 15) + (def * 17.6) + (atk * 20) + (sAtk * 28.8);
-    const levelBonus = 1 + (pkm.lv - 1) * 0.1; 
+    const levelBonus = 1 + (pkm.lv - 1) * 0.006;   // +0,6%/cấp — hệ cấp 1–100 (pkm_level_rules.js)
 
     return Math.floor(baseCP * levelBonus);
 }

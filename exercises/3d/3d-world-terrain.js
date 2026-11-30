@@ -163,12 +163,20 @@ function fieldRows(F, count) {
       if (w > topW) { topW = w; top = b; }
     }
     let h = hb + hf * (1 - mw * 0.92);
+    // hồ của khu (3d-world-layout.js lakeAt): đáy sâu dần vào giữa, mép mềm; không đóng băng / không bị san cạn
+    const le = LAYOUT && LAYOUT.lakeAt ? LAYOUT.lakeAt(x, z) : 9;
+    if (le < 1.35) {
+      // bờ thoai thoải (đi / cưỡi xuống nước được), đáy sâu dần vào giữa hồ
+      const beachTop = WATER_Y + 0.25 + Math.max(0, le - 1.0) * 7;
+      const depth = WATER_Y + 0.15 - 2.6 * smooth(1.0, 0.45, le);
+      h = Math.min(h, lerp(h, le < 1.0 ? depth : beachTop, smooth(1.35, 1.05, le)));
+    }
     // hồ ở núi tuyết đóng BĂNG (đi lên được); hẻm đá đỏ không có nước → lòng sông cạn
     let wSnow = 0, wCan = 0;
     for (let b = 0; b < BIOMES.length; b++) { if (BIOMES[b].key === 'snow') wSnow += _w[b]; else if (BIOMES[b].key === 'canyon') wCan += _w[b]; }
     let ice = 0;
-    if (wSnow > 0.45 && h < WATER_Y + 0.2) { ice = smooth(0.45, 0.7, wSnow) * (1 - smooth(WATER_Y + 0.1, WATER_Y + 0.2, h)); h = lerp(h, WATER_Y + 0.2, ice); }
-    if (wCan > 0.45 && h < WATER_Y + 0.2) h = lerp(h, WATER_Y + 0.2, smooth(0.45, 0.7, wCan));
+    if (wSnow > 0.45 && h < WATER_Y + 0.2) { ice = smooth(0.45, 0.7, wSnow) * (1 - smooth(WATER_Y + 0.1, WATER_Y + 0.2, h)) * (1 - smooth(1.25, 1.05, le)); h = lerp(h, WATER_Y + 0.2, ice); }
+    if (wCan > 0.45 && h < WATER_Y + 0.2) h = lerp(h, WATER_Y + 0.2, smooth(0.45, 0.7, wCan) * (1 - smooth(1.25, 1.05, le)));
     const hp = Math.max(hb * 0.6, WATER_Y + 1.15);                  // mặt đường: thoai thoải, cao hơn bãi cát, không ngập
     h = lerp(h, hp, mf);
     F.h[n] = h;
@@ -261,6 +269,9 @@ export function roughHeight(x, z) {
   weights(x, z, _w);
   let h = 0;
   for (let b = 0; b < BIOMES.length; b++) { const w = _w[b]; if (w < 0.01) continue; const [pb, pf] = profile(b, x, z); h += (pb + pf) * w; }
+  const le = LAYOUT && LAYOUT.lakeAt ? LAYOUT.lakeAt(x, z) : 9;     // hồ của khu (để bản đồ lớn cũng thấy)
+  if (le < 1.0) h = Math.min(h, WATER_Y - 0.6);
+  else if (le < 1.35) h = Math.min(h, WATER_Y + 0.25 + (le - 1.0) * 7);   // bờ hồ thấp → điểm nhấn không đặt sát mép nước
   return h;
 }
 export function biomeIndexAt(x, z) {

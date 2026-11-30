@@ -160,3 +160,4 @@ cython_debug/
 #.idea/exercises/keys.js
 make-keys.js
 exercises/keys.js
+exercises/play-config.js

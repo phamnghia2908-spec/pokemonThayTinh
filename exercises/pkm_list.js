@@ -14,7 +14,7 @@ function calculateCP(pkm) {
     const baseCP = (hp * 15) + (def * 17.6) + (atk * 20) + (sAtk * 28.8);
 
     // Tỉ lệ tăng tiến sức mạnh theo Level (Ví dụ: mỗi level tăng thêm 10%)
-    const levelBonus = 1 + (pkm.lv - 1) * 0.1; 
+    const levelBonus = 1 + (pkm.lv - 1) * 0.006;   // +0,6%/cấp — hệ cấp 1–100 (pkm_level_rules.js)
 
     return Math.floor(baseCP * levelBonus);
 }
@@ -249,7 +249,7 @@ function openReleaseModal() {
         return;
     }
 
-    document.getElementById("release-pkm-name").innerText = pkm.name.toUpperCase();
+    document.getElementById("release-pkm-name").innerText = pkm.name.toUpperCase() + ` (nhận lại ${releaseRefundDV(pkm)} DV)`;
     document.getElementById("confirm-modal").style.display = "flex";
 }
 
@@ -257,8 +257,20 @@ function closeModal() {
     document.getElementById("confirm-modal").style.display = "none";
 }
 
+/** DV trả lại khi thả = ½ giá ném bóng: 1★ 5 · 2★ 8 · 3★ 13 · 4★ 18 · 5★ 25 */
+function releaseRefundDV(pkm) {
+    const COST = [0, 10, 15, 25, 35, 50];
+    const st = Math.max(1, Math.min(5, (pkm && pkm.stars) || 1));
+    return Math.ceil(COST[st] / 2);
+}
+
 function executeRelease() {
     if (!pkmToRelease) return;
+
+    // Thả được trả lại ½ giá ném bóng theo số sao (DV) — cùng luật với bản 3D (pkm_level_rules.js)
+    const relPkm = inventory.find((p) => p.uid === pkmToRelease);
+    const refundDV = releaseRefundDV(relPkm);
+    localStorage.setItem("pkm_global_dv", String((parseInt(localStorage.getItem("pkm_global_dv"), 10) || 0) + refundDV));
 
     // Tiến hành lọc bỏ Pokémon được chọn khỏi mảng dữ liệu hiện tại
     inventory = inventory.filter((p) => p.uid !== pkmToRelease);

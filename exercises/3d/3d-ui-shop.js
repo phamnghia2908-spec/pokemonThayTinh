@@ -9,6 +9,9 @@
  */
 import { RANKS, SLOTS, SLOT_BY_ID, STAT_NAMES, SELL_RATE, itemOf, getDV, getOwned, getEquipped, buy, sell, equip, unequip, gearBonus, upgradeOf } from './3d-data-gear.js';
 import { Sfx } from './3d-sound.js';
+import '../pkm_evolution_data.js';
+import '../pkm_level_rules.js';          // window.PKM_RULES: Đá Tiến Hoá (dùng chung với trang 2D)
+const RULES = () => window.PKM_RULES;
 
 const CSS = `
 #shop-ui { position: fixed; z-index: 70; left: 0; right: 0; bottom: 0; height: 64vh; transform: translateY(105%); transition: transform .28s;
@@ -93,7 +96,9 @@ export const Shop = {
       return `<button class="sh-slot ${s.id === this.slot ? 'on' : ''}" data-slot="${s.id}">${s.icon} ${s.name}${w ? `<i style="background:${w.rank.color}"></i>` : ''}</button>`;
     }).join('');
     let list;
-    if (this.tab === 'shop') {
+    if (this.tab === 'items') {
+      list = this.stoneCard(dv);
+    } else if (this.tab === 'shop') {
       list = RANKS.map(r => this.card(itemOf(`${this.slot}_${r.id}`), dv, owned, eq)).join('');
     } else {
       const mine = owned.map(itemOf).filter(Boolean).sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || a.rank.i - b.rank.i);
@@ -102,13 +107,26 @@ export const Shop = {
     const b = gearBonus(eq);
     const sum = Object.entries(b).filter(([, v]) => v > 0).map(([k, v]) => `${STAT_NAMES[k]} <b>${pct(v)}</b>`).join(' · ') || 'Chưa mặc gì';
     this.el.innerHTML = `
-      <div class="sh-head"><h3>🛍️ Cửa hàng trang phục</h3><span class="sh-dv">🪙 ${dv.toLocaleString('vi-VN')} DV</span><button class="sh-x" aria-label="Đóng">✕</button></div>
-      <div class="sh-tabs"><button class="sh-tab ${this.tab === 'shop' ? 'on' : ''}" data-tab="shop">Cửa hàng</button><button class="sh-tab ${this.tab === 'mine' ? 'on' : ''}" data-tab="mine">Đồ của tôi (${owned.filter(itemOf).length})</button></div>
+      <div class="sh-head"><h3>🛍️ Cửa hàng</h3><span class="sh-dv">🪙 ${dv.toLocaleString('vi-VN')} DV</span><button class="sh-x" aria-label="Đóng">✕</button></div>
+      <div class="sh-tabs"><button class="sh-tab ${this.tab === 'shop' ? 'on' : ''}" data-tab="shop">Cửa hàng</button><button class="sh-tab ${this.tab === 'items' ? 'on' : ''}" data-tab="items">💎 Vật phẩm</button><button class="sh-tab ${this.tab === 'mine' ? 'on' : ''}" data-tab="mine">Đồ của tôi (${owned.filter(itemOf).length})</button></div>
       ${this.tab === 'shop' ? `<div class="sh-slots">${slotTabs}</div>` : ''}
       <div class="sh-list">${list}</div>
       <div class="sh-sum">Đang cộng: ${sum}<small>Chạm vào món đồ để mặc thử. Trang phục có tác dụng khi đánh quái và ở nhà thi đấu; đấu với bạn không tính.</small></div>`;
     this.bind();
     this.ctx.preview(this.shown());
+  },
+  /** Thẻ Đá Tiến Hoá (tab Vật phẩm) */
+  stoneCard(dv) {
+    const R = RULES(); if (!R) return '<div class="sh-empty">Thiếu file pkm_level_rules.js</div>';
+    const price = R.STONE_PRICE, n = R.stones(), c = this.confirm === 'stone';
+    const btn = dv >= price
+      ? `<button class="sh-btn ${c ? 'warn' : ''}" data-act="stone">${c ? `Chắc chắn? −${price} DV` : `Mua · ${price} DV`}</button>`
+      : `<button class="sh-btn" disabled>${price} DV · thiếu ${price - dv}</button>`;
+    return `<div class="sh-it" style="grid-column:1/-1">
+      <div class="sh-top"><span class="sh-sw" style="background:linear-gradient(135deg,#7f5cff,#d36bff,#7fe3ff)">💎</span>
+        <div><div class="sh-nm">Đá Tiến Hoá · Evolution Stone</div><div class="sh-bn">Đang có: ${n} viên</div>
+        <div class="sh-st">Dùng cho Pokémon cần đá hoặc độ thân thiết để tiến hoá (Pikachu, Eevee, Vulpix…). Đá tự hoá thành loại hợp với Pokémon. Eevee được chọn dạng tiến hoá. Dùng trong Túi Pokémon → Tiến hoá.</div></div></div>
+      ${btn}</div>`;
   },
   card(it, dv, owned, eq, mineTab = false) {
     const has = owned.includes(it.id), worn = eq[it.slot.id] === it.id, trying = this.trying === it.id;
@@ -144,6 +162,12 @@ export const Shop = {
     E.querySelectorAll('[data-act]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
       const id = b.dataset.id, act = b.dataset.act, it = itemOf(id);
+      if (act === 'stone') {
+        if (this.confirm !== 'stone') { this.confirm = 'stone'; this.render(); clearTimeout(this._cT); this._cT = setTimeout(() => { if (this.confirm === 'stone') { this.confirm = null; this.isOpen && this.render(); } }, 4000); return; }
+        const r = RULES().buyStone(1); this.confirm = null;
+        this.ctx.toast(r.msg); if (r.ok) Sfx.win && Sfx.win();
+        this.render(); return;
+      }
       if (act === 'buy') {
         if (this.confirm !== 'buy:' + id) { this.confirm = 'buy:' + id; this.trying = id; this.render(); clearTimeout(this._cT); this._cT = setTimeout(() => { if (this.confirm === 'buy:' + id) { this.confirm = null; this.isOpen && this.render(); } }, 4000); return; }
         const r = buy(id);

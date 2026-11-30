@@ -780,7 +780,7 @@ export function impact(S, { final = false, tint = [2.2, 1.3, 0.7], kb = 0.45, k 
 let bannerCss = false;
 /**
  * Thanh tên chiêu bay ra trên đầu Pokémon: [vòng biểu tượng hệ] + [dải tên]. Theo Pokémon trong dur giây.
- * o = { A (PkmSprite), name, color (Color), icon (svg path string), tier ('light'|'medium'|'heavy'|'mega'), dur }
+ * o = { A (PkmSprite), name, sub (tên Việt nhỏ), color (Color), icon (svg path string), tier ('light'|'medium'|'heavy'|'mega'), dur }
  */
 export function banner(o) {
   if (!bannerCss) {
@@ -798,6 +798,7 @@ export function banner(o) {
   clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); border-top: 2px solid rgba(255,255,255,.7);
   text-shadow: 0 1px 2px rgba(0,0,0,.6); transform-origin: left center; animation: fxbIn .28s cubic-bezier(.2,1.4,.4,1); }
 .fxb .tr { display: block; font-size: 9px; letter-spacing: .14em; color: #ffe27a; margin-bottom: 2px; }
+.fxb .sb { display: block; font-size: 10.5px; font-weight: 700; opacity: .9; margin-top: 2px; letter-spacing: 0; }
 @keyframes fxbIn { from { transform: scaleX(0); } to { transform: scaleX(1); } }`;
     document.head.appendChild(st);
   }
@@ -806,7 +807,7 @@ export function banner(o) {
   el.style.setProperty('--c', '#' + c.getHexString());
   el.style.setProperty('--c2', '#' + c.clone().multiplyScalar(0.55).getHexString());
   const tierTxt = { medium: 'CHIÊU VỪA', heavy: 'CHIÊU NẶNG', mega: 'MEGA' }[o.tier] || '';
-  el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24">${o.icon || ''}</svg></div><div class="nm">${tierTxt ? `<span class="tr">${tierTxt}</span>` : ''}${o.name}</div>`;
+  el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24">${o.icon || ''}</svg></div><div class="nm">${tierTxt ? `<span class="tr">${tierTxt}</span>` : ''}${o.name}${o.sub ? `<span class="sb">${o.sub}</span>` : ''}</div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
   const dur = o.dur ?? 1.4;

@@ -178,6 +178,40 @@ function flowerGeo() {
   return merge(parts);
 }
 
+// ── cây trên nước (30/11): lá súng, sen hồng, lau sậy ven bờ ──
+function lilyGeo(withFlower) {
+  const parts = [];
+  const pad = new THREE.CircleGeometry(0.55, 14, 0.3, Math.PI * 2 - 0.3); pad.rotateX(-Math.PI / 2);
+  parts.push(paint(pad.toNonIndexed(), '#3f8f3a', 0.14, 141));
+  if (withFlower) {
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      const pt = new THREE.SphereGeometry(0.1, 6, 4); pt.scale(0.7, 0.5, 1.7);
+      pt.rotateX(-0.75); pt.translate(0, 0.12, 0.12); pt.rotateY(a); pt.translate(0.12, 0.02, 0.05);
+      parts.push(paint(pt.toNonIndexed(), i % 2 ? '#f48ab8' : '#ffc2dc', 0.08, 142 + i));
+    }
+    const c = new THREE.SphereGeometry(0.06, 6, 4); c.translate(0.12, 0.16, 0.05);
+    parts.push(paint(c.toNonIndexed(), '#ffd84a', 0.05, 150));
+  }
+  return merge(parts);
+}
+function reedGeo() {
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const h = 0.9 + rand2(i, 1, 161) * 0.7;
+    const b = new THREE.PlaneGeometry(0.07, h, 1, 3);
+    const pos = b.attributes.position;
+    for (let k = 0; k < pos.count; k++) { const y = pos.getY(k) + h / 2; pos.setX(k, pos.getX(k) * (1 - y / h * 0.85)); pos.setZ(k, (y / h) ** 2 * 0.25); pos.setY(k, y); }
+    b.rotateY(rand2(i, 2, 162) * 6.28); b.translate((rand2(i, 3, 163) - 0.5) * 0.5, 0, (rand2(i, 4, 164) - 0.5) * 0.5);
+    parts.push(paint(b.toNonIndexed(), i % 2 ? '#6f9a3a' : '#8fb04a', 0.12, 165 + i));
+    if (i < 3) {
+      const t = new THREE.CapsuleGeometry(0.045, 0.2, 2, 6); t.translate((rand2(i, 3, 163) - 0.5) * 0.5, h + 0.05, (rand2(i, 4, 164) - 0.5) * 0.5 + 0.2);
+      parts.push(paint(t.toNonIndexed(), '#6b4428', 0.1, 175 + i));
+    }
+  }
+  return merge(parts);
+}
+
 const KINDS = {
   pine: { geo: l => pineGeo(l, false), r: 0.6 },
   snowpine: { geo: l => pineGeo(l, true), r: 0.6 },
@@ -244,7 +278,7 @@ export function chunkFlora(ci, cj) {
   const k = ci * 64 + cj;
   if (floraCache.has(k)) return floraCache.get(k);
   const F = getField(ci, cj);
-  const out = { trees: {}, rocks: [], bushes: [], flowers: [], obstacles: [] };
+  const out = { trees: {}, rocks: [], bushes: [], flowers: [], obstacles: [], lily: [], lotus: [], reeds: [] };
   const CELLT = 4.5, nT = Math.floor(CHUNK / CELLT);
   const col = new THREE.Color();
   for (let j = 0; j < nT; j++) for (let i = 0; i < nT; i++) {
@@ -301,6 +335,29 @@ export function chunkFlora(ci, cj) {
     col.set(B.flowers[(pnoise(x, z, 30, 127) * B.flowers.length * 0.999) | 0]);
     out.flowers.push({ m: new THREE.Matrix4().compose(v3, q, s3), c: col.clone() });
   }
+  // lá súng / sen trên mặt nước nông, lau sậy sát mép nước (không có ở núi tuyết)
+  const CW = 3.2, nW = Math.floor(CHUNK / CW);
+  for (let j = 0; j < nW; j++) for (let i = 0; i < nW; i++) {
+    const x = F.x0 + (i + rand2(i, j + ci, 181)) * CW, z = F.z0 + (j + rand2(i + cj, j, 182)) * CW;
+    const h = heightAt(x, z);
+    if (h > WATER_Y + 0.3 || h < WATER_Y - 1.7) continue;
+    const B = BIOMES[sampleAt(x, z).biome];
+    if (B.key === 'snow') continue;
+    const r = rand2(i * 3 + ci, j * 7 + cj, 183), patch = pnoise(x, z, 14, 184);
+    e3.set(0, rand2(i, j, 185) * 6.28, 0); q.setFromEuler(e3);
+    if (h < WATER_Y - 0.12) {
+      if (r > patch * 0.75) continue;
+      const sc = 0.7 + rand2(j, i, 186) * 0.7;
+      v3.set(x, WATER_Y + 0.03, z); s3.set(sc, 1, sc);
+      col.setRGB(1, 1, 1).offsetHSL(0, 0, (rand2(i, j, 187) - 0.5) * 0.12);
+      (rand2(i, j, 188) < 0.22 ? out.lotus : out.lily).push({ m: new THREE.Matrix4().compose(v3, q, s3), c: col.clone() });
+    } else if (h > WATER_Y - 0.45 && r < patch * 0.6) {
+      const sc = 0.8 + rand2(j, i, 189) * 0.5;
+      v3.set(x, Math.max(h, WATER_Y - 0.1) - 0.05, z); s3.set(sc, sc, sc);
+      col.setRGB(1, 1, 1).offsetHSL(0, 0, (rand2(i, j, 190) - 0.5) * 0.14);
+      out.reeds.push({ m: new THREE.Matrix4().compose(v3, q, s3), c: col.clone() });
+    }
+  }
   floraCache.set(k, out);
   if (floraCache.size > 160) floraCache.delete(floraCache.keys().next().value);
   return out;
@@ -354,6 +411,10 @@ export class Flora {
     const flMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#262626', transparent: true, opacity: 1 }); flMat.forceSinglePass = true; this.UF = patchSway(flMat, { sway: 0.25, upNormal: true });
     this.pools.flower = new Pool(this.scene, flowerGeo(), flMat, 3000, {});
     this.pools.flower.mesh.renderOrder = 20;
+    const waterMat = lambert(); this.UW = patchSway(waterMat, { sway: 0.012 });
+    this.pools.lily = new Pool(this.scene, lilyGeo(false), waterMat, 1800, {});
+    this.pools.lotus = new Pool(this.scene, lilyGeo(true), waterMat, 700, {});
+    this.pools.reeds = new Pool(this.scene, reedGeo(), waterMat, 1600, {});
     this.placed.clear();
   }
   /**
@@ -371,6 +432,9 @@ export class Flora {
       this.pools.rock.add(ukey, f.rocks, ox, oz);
       this.pools.bush.add(ukey, thin(f.bushes, T.trees), ox, oz);
       if (T.flowers > 0) this.pools.flower.add(ukey, thin(f.flowers, T.flowers), ox, oz);
+      this.pools.lily.add(ukey, thin(f.lily, T.trees), ox, oz);
+      this.pools.lotus.add(ukey, thin(f.lotus, T.trees), ox, oz);
+      this.pools.reeds.add(ukey, thin(f.reeds, T.trees), ox, oz);
     } else {
       this.pools.rock.add(ukey, f.rocks.filter(r => r.m.elements[0] > 1.2), ox, oz);
     }
@@ -378,26 +442,26 @@ export class Flora {
   }
   unplace(ukey) {
     if (!this.placed.has(ukey)) return;
-    for (const P of [...Object.values(this.pools.near), ...Object.values(this.pools.far), this.pools.rock, this.pools.bush, this.pools.flower]) P.remove(ukey);
+    for (const P of [...Object.values(this.pools.near), ...Object.values(this.pools.far), this.pools.rock, this.pools.bush, this.pools.flower, this.pools.lily, this.pools.lotus, this.pools.reeds]) P.remove(ukey);
     this.placed.delete(ukey);
   }
   update(dt) {
     if (!this.pools) return;
-    for (const U of [this.UT, this.UB, this.UF]) U.uTime.value += dt;
+    for (const U of [this.UT, this.UB, this.UF, this.UW]) if (U) U.uTime.value += dt;
   }
   /** circles: chỗ dọn khi đánh nhau; cam: vài vòng giữa camera và người chơi (cây che thì tạm ẩn) */
   clearAreas(circles) { this._battle = circles; this._apply(); }
   setCamCut(circles) { this._cam = circles; this._apply(); }
   _apply() {
     const all = [...(this._battle || []).slice(0, 5), ...(this._cam || []).slice(0, 3)];
-    for (const U of [this.UT, this.UTL, this.UR, this.UB, this.UF]) {
+    for (const U of [this.UT, this.UTL, this.UR, this.UB, this.UF, this.UW]) {
       if (!U) continue;
       U.uClear.value.forEach((v, i) => { const c = all[i]; v.set(c ? c.x : 0, c ? c.z : 0, c ? c.r : -1, 0); });
     }
   }
   dispose() {
     if (!this.pools) return;
-    for (const P of [...Object.values(this.pools.near), ...Object.values(this.pools.far), this.pools.rock, this.pools.bush, this.pools.flower]) P.dispose();
+    for (const P of [...Object.values(this.pools.near), ...Object.values(this.pools.far), this.pools.rock, this.pools.bush, this.pools.flower, this.pools.lily, this.pools.lotus, this.pools.reeds]) P.dispose();
     this.pools = null; this.placed.clear();
   }
 }

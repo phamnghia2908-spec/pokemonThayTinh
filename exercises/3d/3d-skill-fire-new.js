@@ -17,6 +17,7 @@ import { LFX } from './3d-skill-light.js';
 import { SOFT, initSoft } from './3d-fx-soft.js';
 import { FX, initKit } from './3d-fx-kit.js';
 import { TIER_FX, pushBack, applyStatus } from './3d-fx-tier.js';
+import { SKILL_EN } from './3d-data-skills.js';
 // MEGAFX do 3d-skill-mega.js "bơm" vào qua bindMega() — tránh vòng import (mega → medium → fire-new → mega)
 let MEGAFX = null;
 export function bindMega(m) { MEGAFX = m; }
@@ -31,7 +32,11 @@ const DEEP = [C('#c2280a'), C('#e0400e'), C('#a81e06')];
 const GLOW = [C('#ff7a1a'), C('#ffa52e'), C('#ffc24a')];
 const SMOKE = [C('#5e4d42'), C('#6e5c50'), C('#4e4038')];
 const soft = SOFT.softEmit;
-const ban = (S, name, tier, dur) => FX.banner({ A: S.A, name, tier, color: C('#ff7a1a'), icon: SVGI.fire, dur });
+// tên tiếng Anh + tên Việt nhỏ (bảng SKILL_EN ở 3d-data-skills.js; chiêu chưa có tên tiếng Anh thì giữ tên Việt)
+const ban = (S, name, tier, dur) => {
+  const e = SKILL_EN[`fire_${tier}`];
+  return FX.banner({ A: S.A, name: e ? e[0] : name, sub: e ? e[1] : '', tier, color: C('#ff7a1a'), icon: SVGI.fire, dur });
+};
 
 function scorch(pos, r, dur = 1.8) {
   const m = add(new THREE.Mesh(planeGeo(), plainMat(C('#1a0d05'), TX.glow, 0.6)), 18);

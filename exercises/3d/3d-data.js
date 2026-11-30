@@ -6,6 +6,8 @@
  */
 
 // Lớp 1 đã gộp vào lớp 2 → bản đồ 3D có 5 vùng: lớp 2–6
+import { assignLessonPokemon } from './3d-daily.js';
+
 export const REGIONS = {
   '2': { name: 'Kanto',  biome: 'Làng Đồng Cỏ' },
   '3': { name: 'Hoenn',  biome: 'Bờ Biển Nhiệt Đới' },
@@ -103,18 +105,9 @@ export async function loadLessons(classNum) {
       });
     }
   });
-  // Trùm: lấy Pokémon NẰM TIẾP trong dải ID của lớp, không trùng con nào đang làm quái bài.
-  // Ưu tiên số đuôi 9, 8, 7… của nhóm bài đó (VD lớp 3 sau bài 5 → 359), hết thì dò tiếp lên.
-  const used = new Set(nodes.filter(n => n.type === 'island').map(n => n.pokeId));
-  nodes.filter(n => n.type === 'boss').forEach(n => {
-    const L = parseInt(n.range.split('-')[1], 10);
-    const base = parseInt(classNum, 10) * 100 + L * 10;
-    let id = 0;
-    for (const d of [9, 8, 7, 6, 5, 4]) if (!used.has(base + d)) { id = base + d; break; }
-    for (let k = base + 10; !id && k < base + 200; k++) if (!used.has(k)) id = k;
-    n.pokeId = Math.min(1025, id || base + 9);
-    used.add(n.pokeId);
-  });
+  // (29/11) Pokémon của bài + Trùm ĐỔI MỖI NGÀY: 1★–3★, theo hệ của khu (3d-daily.js).
+  // Bản 2D (pkm_map.js) tạm giữ cách cũ.
+  assignLessonPokemon(classNum, nodes);
   data_cache.set(classNum, { nodes, ids, rows, colID, colWord });
   return { nodes, ids, rows, colID, colWord };
 }

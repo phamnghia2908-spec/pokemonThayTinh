@@ -38,12 +38,19 @@ import { registerSkill, emit, tween, wait, glow, shockRing, dust, FXU } from './
 import { LFX } from './3d-skill-light.js';
 import { FIRE_IMPL, bindMega } from './3d-skill-fire-new.js';
 import { MFX } from './3d-skill-medium.js';
+import { SOFT } from './3d-fx-soft.js';
+import { TIER_FX, pushBack, applyStatus } from './3d-fx-tier.js';
+import { SKILL_EN } from './3d-data-skills.js';
 
 const { ease, canvasTex, bolt, stripeTex } = FXU;
 const TX = FXU.textures();
 const { V, C, WHITE, UP, rnd, clamp01, tone, noise, add, kill, keep, planeGeo, addMat, plainMat, crystalMat, rockMat,
   spr, stretch, bez, frame, setup, mouth, aim, hit, chip, missFx, groundAt, speedLines, burstLines, rockGeo, debris, dashIn, dashBack, tex, leafMat, SVGI } = LFX;
-const { nq, sphGeo, coneGeo, tcyl, groundDisc, lift } = MFX;
+const { nq, sphGeo, coneGeo, tcyl, groundDisc, lift, softBeam, softOrb } = MFX;
+const { tintOf, dustPuff, blobChain, groundGlow, glint, frostBloom } = LFX;
+const TF = TIER_FX.mega;
+/** Tên tiếng Anh của chiêu mega theo tên Việt (bảng SKILL_EN) */
+const enOf = name => Object.values(SKILL_EN).find(e => e[1] === name);
 
 const low = () => (Core.fxK ?? 1) < 0.6;
 const RAINBOW = ['#ff4d6d', '#ff9b2e', '#ffe14d', '#4be37a', '#4dbbff', '#a06bff'].map(c => C(c));
@@ -58,15 +65,19 @@ function css() {
 .mg-dim { position: fixed; inset: 0; z-index: 38; pointer-events: none; opacity: 0; transition: opacity .3s;
   background: radial-gradient(ellipse at center, rgba(8,4,24,.25) 0%, rgba(4,2,14,.78) 70%); }
 .mg-dim.on { opacity: 1; }
-.mg-name { position: fixed; left: 50%; top: 24%; z-index: 46; pointer-events: none; white-space: nowrap; text-align: center;
+.mg-name { position: fixed; left: 50%; top: 24%; z-index: 46; pointer-events: none; width: 94vw; text-align: center;
   transform: translate(-50%, -50%) scale(.5); opacity: 0; transition: transform .35s cubic-bezier(.2,1.6,.4,1), opacity .25s; }
 .mg-name.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .mg-name b { display: block; font: 900 clamp(15px, 4vw, 22px)/1 system-ui, sans-serif; letter-spacing: .42em; margin-left: .42em;
   background: linear-gradient(90deg,#ff4d6d,#ff9b2e,#ffe14d,#4be37a,#4dbbff,#a06bff); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 6px rgba(255,255,255,.6)); }
-.mg-name span { display: block; margin-top: 6px; font: 900 clamp(28px, 8vw, 54px)/1.05 system-ui, sans-serif;
+.mg-name span { display: block; margin-top: 6px; font: 900 clamp(24px, 7vw, 54px)/1.05 system-ui, sans-serif;
   background: linear-gradient(180deg,#fffbe0 0%,#ffe066 45%,#ffb020 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 2px var(--c)) drop-shadow(0 0 14px var(--c)) drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+.mg-name i { display: block; margin-top: 8px; font: 800 clamp(13px, 3.4vw, 18px)/1 system-ui, sans-serif; font-style: normal; letter-spacing: .12em; color: #fff; text-shadow: 0 0 8px var(--c), 0 2px 4px rgba(0,0,0,.6); }
+.mg-body { position: fixed; inset: 0; z-index: 37; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(ellipse at 50% 55%, rgba(6,4,20,.18) 0%, rgba(4,2,14,.62) 75%); }
+.mg-body.on { opacity: 1; }
 .mg-flash { position: fixed; inset: 0; z-index: 47; pointer-events: none; opacity: 0; }
 .mg-night { position: fixed; inset: 0; z-index: 45; pointer-events: none; background: #000; opacity: 0; transition: opacity .35s; }
 .mg-night.on { opacity: .93; }
@@ -220,7 +231,8 @@ async function megaIntro(S, name) {
   // lớp tối + tên chiêu
   const dim = el('mg-dim'), nm = el('mg-name');
   nm.style.setProperty('--c', '#' + c1.getHexString());
-  nm.innerHTML = `<b>MEGA</b><span>${name}</span>`;
+  const en = enOf(name);
+  nm.innerHTML = en ? `<b>MEGA</b><span>${en[0]}</span><i>${en[1]}</i>` : `<b>MEGA</b><span>${name}</span>`;
   requestAnimationFrame(() => { dim.classList.add('on'); nm.classList.add('on'); });
   // camera zoom vào Pokémon
   const CAM = Core.CAM;
@@ -250,7 +262,6 @@ async function megaIntro(S, name) {
     return { m, ph: i / 6 };
   });
   const emb = spr(mt('emblem'), WHITE, 0.01);
-  const pillar = add(new THREE.Mesh(tcyl(), addMat(c1, stripeTex(), 0.0)), 22);
   const core = glow(A.worldCenter(V()), WHITE, 0.1);
   const R = Math.max(0.9, A.width * 0.7);
   await tween(dur, (k, dt) => {
@@ -265,15 +276,12 @@ async function megaIntro(S, name) {
     emb.position.set(base.x, base.y + H + 0.9 + Math.sin(k * 6) * 0.08, base.z);
     emb.scale.setScalar(1.4 * p * ease.back(clamp01(k * 1.6)));
     emb.material.rotation = k * 6;
-    const ph = 3 + H * 2;
-    pillar.position.set(base.x, base.y + ph / 2, base.z);
-    pillar.scale.set(R * 0.9 * e, ph, R * 0.9 * e);
-    pillar.material.opacity = 0.45 * Math.sin(k * Math.PI);
-    stripeTex().offset.y -= dt * 3;
+    // cột sáng mềm bốc lên (đốm sáng, không còn ống trụ)
+    if (Math.random() < (lite ? 0.4 : 0.9)) SOFT.softEmit({ pos: V(base.x + rnd(-0.4, 0.4) * R, base.y + 0.2, base.z + rnd(-0.4, 0.4) * R), count: 1, dir: UP, cone: 0.15, speed: [3, 5], colors: [c1, c2], life: [0.5, 0.8], size: [0.5 * p, 1 * p], drag: 0.5, hot: 0.5, peak: 0.6 * Math.sin(k * Math.PI) + 0.1 });
     core.position.copy(A.worldCenter(V()));
     core.scale.setScalar((1.5 + 1.5 * Math.sin(k * Math.PI)) * p);
     A.body.scale.setScalar(1 + 0.2 * ease.back(clamp01((k - 0.45) / 0.55)));
-    A.flash([hsl(k * 2).r * 3, hsl(k * 2).g * 3, hsl(k * 2).b * 3], 0.05);
+    A.flash([hsl(k * 2).r * 1.7, hsl(k * 2).g * 1.7, hsl(k * 2).b * 1.7], 0.05);
     // hạt cầu vồng xoắn ốc đi lên
     const a = Core.time * 9;
     emit({ pos: V(base.x + Math.cos(a) * R, base.y + rnd(0, H), base.z + Math.sin(a) * R), count: lite ? 1 : 3, speed: [0.8, 1.6], dir: UP, cone: 0.3, colors: RAINBOW, life: [0.5, 0.8], size: [0.25 * p, 0] });
@@ -284,7 +292,7 @@ async function megaIntro(S, name) {
   shockRing(base, WHITE, 0.3, 2.4 * p, 0.35, true);
   emit({ pos: A.worldCenter(V()), count: 50, speed: [3, 7], colors: [...RAINBOW, WHITE], life: [0.4, 0.8], size: [0.3 * p, 0], drag: 2 });
   tone({ type: 'square', f0: 1046, f1: 1568, dur: 0.25, vol: 0.05 });
-  rings.forEach(r => kill(r.m)); kill(pillar); kill(core);
+  rings.forEach(r => kill(r.m)); kill(core);
   tween(0.35, k => { emb.material.opacity = 1 - k; emb.scale.multiplyScalar(1.03); }).then(() => kill(emb));
   // hào quang theo người đến hết chiêu
   const aura = glow(A.worldCenter(V()), c1, 0.1, 0, { opacity: 0.55 });
@@ -327,27 +335,91 @@ function megaBoom(S, at, { k = 1.5, kb = 1, tint = 'white', ring = 6, flash = '#
   hit(S, at, { k, kb, sparks: 70, tint });
   const g = S.T.group.position;
   glow(at, S.c1, 6 * S.p, 0.55, { grow: 1.7 });
-  glow(at, WHITE, 3 * S.p, 0.25, { grow: 1.3 });
+  glow(at, WHITE, 1.6 * S.p, 0.22, { grow: 1.3, opacity: 0.7 });
+  for (let i = 0; i < nq(6, 3); i++) SOFT.softEmit({ pos: at, count: 1, dir: V(rnd(-1, 1), rnd(0.2, 1), rnd(-1, 1)).normalize(), cone: 0.4, speed: [2.5, 5], colors: [S.c1, S.c2], life: [0.4, 0.65], size: [1 * S.p, 2 * S.p], drag: 3, hot: 0.4, peak: 0.6 });
   shockRing(g, S.c1, 0.5, ring * S.p, 0.75, true);
   shockRing(g, WHITE, 0.4, ring * 0.65 * S.p, 0.5, true);
   shockRing(g, S.c2, 0.3, ring * 0.4 * S.p, 0.35, true);
   emit({ pos: at, count: 60, speed: [4, 10], colors: [S.c1, S.c2, WHITE], life: [0.4, 0.9], size: [0.4 * S.p, 0], drag: 2 });
   burstLines(at, S.c1, S.p * 1.8, nq(14, 6), 3);
-  screenFlash(flash, 0.6, 0.35);
+  screenFlash(flash, 0.4, 0.35);
   noise({ dur: 0.9, vol: 0.22, f0: 1400, f1: 60, q: 0.5 });
   tone({ type: 'square', f0: 120, f1: 30, dur: 0.7, vol: 0.1 });
   tone({ type: 'sawtooth', f0: 60, f1: 25, dur: 0.9, vol: 0.07 });
   shake(0.6 * S.p, 0.6);
 }
 
-/** Bọc 1 chiêu: setup → màn tiến hoá → chiêu chính → kết thúc (luôn trả camera/kích thước dù có lỗi) */
+/** Vùng ảnh hưởng cả sân lúc trúng: quầng màu hệ lan rộng + vòng bụi + khí mềm toả ra */
+function megaArea(S) {
+  const g = S.T.group.position, R = TF.area * Math.min(1.25, S.p);
+  const glowD = groundGlow(g, S.c1, 0.1, 0.55);
+  tween(1.0, k => { glowD.scale.setScalar(R * 2 * ease.out(k)); glowD.material.opacity = 0.55 * (1 - k); }).then(() => kill(glowD));
+  shockRing(g, S.c2, 0.7, R, 0.8, true);
+  for (let i = 0; i < nq(16, 7); i++) {
+    const a = i / 16 * Math.PI * 2 + rnd(-0.2, 0.2), r = R * rnd(0.35, 0.9);
+    dustPuff(V(g.x + Math.cos(a) * r, g.y + 0.1, g.z + Math.sin(a) * r), 1.1 * S.p, 1);
+  }
+  for (let i = 0; i < nq(14, 6); i++) {
+    const a = rnd(0, 6.28);
+    SOFT.softEmit({ pos: V(g.x, g.y + 0.4, g.z), count: 1, dir: V(Math.cos(a), 0.3, Math.sin(a)), cone: 0.2, speed: [4, 8], colors: [S.c1, S.c2], life: [0.5, 0.8], size: [0.7 * S.p, 1.5 * S.p], drag: 2.5, hot: 0.4, peak: 0.6 });
+  }
+}
+/** Hất tung (nhấc lên rồi rơi) → đẩy lùi → bước về. Chiêu nào tự nhấc địch rồi thì chỉ đẩy. */
+async function liftPush(S) {
+  const T = S.T, p = Math.min(1.3, S.p);
+  if (!S.noLift && T.body.position.y < 0.3) {
+    const hgt = 1.5 * p;
+    await tween(0.65, k => { T.body.position.y = Math.sin(k * Math.PI) * hgt; T.body.rotation && (T.body.rotation.z = Math.sin(k * Math.PI) * 0.25); });
+    T.body.position.y = 0; if (T.body.rotation) T.body.rotation.z = 0;
+    dustPuff(V().copy(T.group.position).setY(T.group.position.y + 0.1), 1.2 * p, 1);
+    shake(0.25, 0.25);
+  }
+  await pushBack(T, S.dir, TF.push * p, TF.pushHold);
+}
+
+/** Bọc 1 chiêu: setup → màn tiến hoá → chiêu chính → kết thúc (luôn trả camera/kích thước dù có lỗi).
+ *  Luật hạng mega (3d-fx-tier.js): cả sân tối hẳn, camera lùi cao hơn để thấy cả sân, trúng thì
+ *  vùng ảnh hưởng cả sân + hất tung + đẩy lùi, xong chiêu còn hiệu ứng bám người ~3 giây (chỉ để nhìn). */
 function mega(name, body) {
   return async ctx => {
     const S = setup(ctx);
+    const own = S.type === 'fire';            // chiêu Lửa mới tự làm hất tung / đẩy / bám
+    let push = null, S0 = null;
+    if (!own) ctx.tierPush = SS => { if (SS.missed || push) return; S0 = SS; megaArea(SS); push = liftPush(SS); };
     const M = await megaIntro(S, name);
-    try { await body(S, M); }
-    finally { M.end(); S.A.setOpacity(1); S.T.body.position.y = 0; }
+    css();
+    const dim = el('mg-body');
+    requestAnimationFrame(() => dim.classList.add('on'));
+    const CAM = Core.CAM, lite = low();
+    const cs = CAM ? { pitch: CAM.pitchGoal, dist: CAM.distGoal } : null;
+    if (CAM && !lite) { CAM.distGoal = cs.dist * 1.12; CAM.pitchGoal = cs.pitch + 0.08; }
+    try {
+      await body(S, M);
+      if (push) await push;
+    } finally {
+      if (cs) { CAM.distGoal = cs.dist; CAM.pitchGoal = cs.pitch; }
+      dim.classList.remove('on'); setTimeout(() => dim.remove(), 450);
+      M.end(); S.A.setOpacity(1); S.T.body.position.y = 0;
+    }
+    if (S0) applyStatus(S.type, S0.T, TF.status, Math.min(1.3, S0.p));
     await wait(0.35);
+  };
+}
+
+/** Xoáy khói / tuyết / nước mềm quanh 1 điểm (thay ống trụ) */
+function softSwirl(g, R, H, cols, n = 26, op = 0.45) {
+  const w = [];
+  for (let i = 0; i < n; i++) { const m = spr(tex('smoke'), cols[i % cols.length], 0.01, { add: false, opacity: 0, rot: rnd(0, 6) }); m.renderOrder = 22; w.push({ m, h: i / n, a0: rnd(0, 6.28), sp: rnd(6, 10), sz: rnd(0.7, 1.1) }); }
+  return {
+    update(grow, f) {
+      w.forEach(x => {
+        const hh = x.h * H * grow, r = R * (0.45 + x.h * 0.7), a = x.a0 + Core.time * x.sp;
+        x.m.position.set(g.x + Math.cos(a) * r, g.y + hh, g.z + Math.sin(a) * r);
+        x.m.scale.setScalar(R * (0.45 + x.h * 0.6) * x.sz); x.m.material.rotation += 0.05;
+        x.m.material.opacity = op * f * grow;
+      });
+    },
+    kill() { w.forEach(x => kill(x.m)); },
   };
 }
 
@@ -390,7 +462,6 @@ const normalMega = mega('Đại Bộc Phá', async S => {
   const L = reach.length();
   const over = L + 2.8;
   const head = glow(A.worldCenter(V()), WHITE, 2.4 * p), head2 = glow(A.worldCenter(V()), c1, 3.6 * p);
-  const cone = add(new THREE.Mesh(new THREE.ConeGeometry(1, 1, 16, 1, true), addMat(c1, stripeTex(), 0.7)), 22);
   Sfx.whoosh(p * 1.6, 0.4);
   noise({ dur: 0.45, vol: 0.18, f0: 5000, f1: 800, q: 0.6 });
   const start = A.body.position.clone();
@@ -405,19 +476,16 @@ const normalMega = mega('Đại Bộc Phá', async S => {
     const c = A.worldCenter(V());
     head.position.copy(c).addScaledVector(dir, 0.4); head2.position.copy(head.position);
     // nón sáng mũi tàu
-    cone.position.copy(c).addScaledVector(dir, 0.2);
-    cone.quaternion.setFromUnitVectors(UP, V().copy(dir).negate());
-    cone.scale.set(0.9 * p, 2.2 * p, 0.9 * p);
-    stripeTex().offset.y -= dt * 6;
+    SOFT.softEmit({ pos: V().copy(c).addScaledVector(dir, 0.3), count: 2, dir: V().copy(dir).negate(), cone: 0.35, speed: [3, 6], colors: [WHITE, c1, c2], life: [0.25, 0.4], size: [0.8 * p, 1.4 * p], drag: 3, hot: 0.4, peak: 0.6 });
     speedLines(prev, c, c1, p * 1.3, 4); prev.copy(c);
     emit({ pos: c, count: 6, speed: [0.5, 1.5], colors: [WHITE, c1, c2], life: [0.3, 0.6], size: [0.6 * p, 0], spread: 0.5 });
     if (!passed && d >= L - 0.3) { passed = true; megaBoom(S, missed ? aim(S) : T.worldCenter(V()), { k: 1.6, kb: 1.4 }); }
   });
   if (!passed) megaBoom(S, aim(S));
-  kill(head); kill(head2); kill(cone);
+  kill(head); kill(head2);
   // trắng xoá: nhiều vòng nổ nối tiếp
   const g = T.group.position.clone();
-  for (let i = 0; i < 3; i++) setTimeout(() => { glow(V(g.x + rnd(-1, 1), g.y + rnd(0.5, 1.5), g.z + rnd(-1, 1)), WHITE, 3 * p, 0.3, { grow: 1.8 }); dust(g, 10); }, 120 + i * 130);
+  for (let i = 0; i < 3; i++) setTimeout(() => { glow(V(g.x + rnd(-1, 1), g.y + rnd(0.5, 1.5), g.z + rnd(-1, 1)), i % 2 ? c2 : C('#f4ead8'), 2.4 * p, 0.3, { grow: 1.8, opacity: 0.55 }); dustPuff(V(g.x + rnd(-1, 1), g.y + 0.1, g.z + rnd(-1, 1)), 1.2 * p, 2); }, 120 + i * 130);
   debris(V(g.x, g.y + 0.2, g.z), g.y, rockMat(C('#9a8a70')), nq(12, 5), 0.12, p, [5, 8]);
   await wait(0.5);
   // quay về: nhảy vòng cung
@@ -428,138 +496,48 @@ const normalMega = mega('Đại Bộc Phá', async S => {
 });
 
 // 2) LỬA — Mặt Trời Rực Cháy
-const fireMega = mega('Mặt Trời Rực Cháy', async S => {
-  const { A, T, p, c1, c2, dir, missed } = S;
-  const end = aim(S), g = groundAt(S, end);
-  const sky = V().lerpVectors(A.group.position, g, 0.3).add(V(0, 7.5, 0));
-  // mặt trời: lõi trắng, cầu lửa sọc chảy, quầng, tia loé
-  const sun = add(new THREE.Mesh(sphGeo(), addMat(C('#ff8a1f'), stripeTex(), 0.95)), 22);
-  const sunIn = add(new THREE.Mesh(sphGeo(), addMat(C('#fff2b0'), null, 0.9)), 23);
-  const halo = glow(sky, C('#ffb347'), 0.1), halo2 = glow(sky, c1, 0.1, 0, { opacity: 0.6 });
-  const flares = [];
-  for (let i = 0; i < nq(10, 5); i++) flares.push({ m: add(new THREE.Mesh(tcyl(), addMat(i % 2 ? c2 : C('#ffe28a'), null, 0.7)), 21), a: i / 10 * Math.PI * 2, L: rnd(1.4, 2.4), ph: rnd(0, 6) });
-  // các dòng lửa từ người đánh bay lên nuôi mặt trời
-  A.flash([3, 1.6, 0.6], 1);
-  tone({ type: 'sawtooth', f0: 70, f1: 140, dur: 1.0, vol: 0.06 });
-  noise({ dur: 1.0, vol: 0.12, f0: 600, f1: 1200, q: 0.5 });
-  const R = 1.35 * p;
-  await tween(0.95, (k, dt) => {
-    const e = ease.out(k), r = R * e;
-    sun.position.copy(sky); sunIn.position.copy(sky);
-    sun.scale.setScalar(r); sunIn.scale.setScalar(r * 0.72);
-    sun.rotation.y += dt * 1.5;
-    stripeTex().offset.y -= dt * 0.8;
-    halo.scale.setScalar(r * 4.2 * (1 + Math.sin(Core.time * 7) * 0.05)); halo2.scale.setScalar(r * 6);
-    // tia lửa loé quanh viền (cam, vàng) theo hướng nhìn của camera
-    const cam = Core.camera.position, toCam = V().subVectors(cam, sky).normalize();
-    const { s: sd, u } = frame(toCam);
-    flares.forEach(f => {
-      const a = f.a + Core.time * 0.6, L = f.L * (0.8 + 0.2 * Math.sin(Core.time * 5 + f.ph));
-      const dirF = V().addScaledVector(sd, Math.cos(a)).addScaledVector(u, Math.sin(a));
-      stretch(f.m, V().copy(sky).addScaledVector(dirF, r * 0.9), V().copy(sky).addScaledVector(dirF, r * (1 + L)), 0.07 * p * e);
-    });
-    const src = A.worldCenter(V());
-    emit({ pos: src, count: 3, speed: [6, 9], dir: V().subVectors(sky, src).normalize(), cone: 0.15, colors: [c1, c2, C('#ffe28a')], life: [0.6, 0.8], size: [0.5 * p, 0.2] });
-  });
-  // rơi xuống
-  Sfx.whoosh(p * 1.6, 0.6);
-  tone({ type: 'sawtooth', f0: 400, f1: 80, dur: 0.6, vol: 0.06 });
-  const shadow = groundDisc(g, C('#000'), 0.1, { opacity: 0 });
-  await tween(0.55, (k, dt) => {
-    const pos = V().lerpVectors(sky, V(end.x, end.y + 0.3, end.z), ease.in(k));
-    sun.position.copy(pos); sunIn.position.copy(pos); halo.position.copy(pos); halo2.position.copy(pos);
-    flares.forEach(f => f.m.visible = false);
-    shadow.scale.setScalar(R * (1 + k)); shadow.material.opacity = 0.45 * k;
-    emit({ pos, count: 8, speed: [1, 3], dir: UP, cone: 0.6, colors: [c1, c2, C('#ffe28a')], life: [0.3, 0.6], size: [1 * p, 0], spread: R * 0.6 });
-  });
-  [sun, sunIn, halo, halo2, shadow].forEach(kill); flares.forEach(f => kill(f.m));
-  megaBoom(S, end, { k: 1.6, kb: 0.8, tint: [3.2, 1.5, 0.5], flash: '#ffd08a' });
-  if (!missed) T.flash([3, 1.2, 0.4], 1.2);
-  // biển lửa: đất cháy đỏ + hàng chục ngọn lửa + cột lửa vòng ngoài
-  const sea = groundDisc(g, C('#ff5a14'), 0.1, { add: true, opacity: 0.75 });
-  const scorch = groundDisc(g, C('#1c0e06'), 0.1, { opacity: 0.7 });
-  const n = nq(8, 4), pill = [];
-  for (let i = 0; i < n; i++) pill.push({ m: add(new THREE.Mesh(tcyl(), addMat(i % 2 ? c1 : c2, stripeTex(), 0.8)), 22), a: i / n * Math.PI * 2, d: rnd(0, 0.25) });
-  await tween(1.2, (k, dt) => {
-    const e = ease.out(Math.min(1, k * 2.5)), f = k > 0.7 ? (1 - k) / 0.3 : 1, RR = 3.6 * p * e;
-    sea.scale.setScalar(RR); sea.material.opacity = 0.75 * f * (0.85 + 0.15 * Math.sin(Core.time * 20));
-    scorch.scale.setScalar(RR * 0.9);
-    pill.forEach(pl => {
-      const h = 2.4 * p * ease.out(clamp01(k * 3 - pl.d * 3)) * f;
-      const x = g.x + Math.cos(pl.a) * RR * 0.85, z = g.z + Math.sin(pl.a) * RR * 0.85;
-      pl.m.position.set(x, g.y + h / 2, z); pl.m.scale.set(0.35 * p, Math.max(0.01, h), 0.35 * p);
-    });
-    stripeTex().offset.y -= dt * 2;
-    for (let i = 0; i < 3; i++) {
-      const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * RR;
-      emit({ pos: V(g.x + Math.cos(a) * r, g.y + 0.1, g.z + Math.sin(a) * r), count: 1, speed: [1, 2.5], dir: UP, cone: 0.3, colors: [c1, c2, C('#ffe28a')], life: [0.3, 0.6], size: [0.6 * p, 0] });
-    }
-  });
-  [sea].forEach(kill); pill.forEach(pl => kill(pl.m));
-  tween(0.6, k => scorch.material.opacity = 0.7 * (1 - k)).then(() => kill(scorch));
-});
-
-// 3) NƯỚC — Đại Hồng Thuỷ: bức tường sóng uốn cong cuốn qua
-function waveGeo(w, h, curl) {
-  const g = new THREE.PlaneGeometry(w, h, 24, 12);
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i) + h / 2, t = y / h;
-    pos.setY(i, y - curl * 0.3 * t * t * t);
-    pos.setZ(i, curl * t * t + Math.sin(x * 1.3) * 0.15 * t);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 const waterMega = mega('Đại Hồng Thuỷ', async S => {
   const { A, T, p, c1, c2, dir, side, missed } = S;
   const home = V().copy(A.group.position), end = aim(S), g = groundAt(S, end);
   const L = V(home.x, 0, home.z).distanceTo(V(g.x, 0, g.z));
+  const DEEP = [C('#3b8ee0'), C('#5fb0ff'), c1], FOAM = [WHITE, C('#d8f2ff'), c2];
   // nước dâng quanh người đánh
   tone({ type: 'sine', f0: 110, f1: 70, dur: 0.6, vol: 0.07 });
   for (let i = 0; i < 3; i++) setTimeout(() => shockRing(home, i ? c2 : c1, 0.3, 2.6 * p, 0.5, true), i * 120);
-  await tween(0.4, () => emit({ pos: V(home.x + rnd(-1, 1), home.y + 0.1, home.z + rnd(-1, 1)), count: 3, speed: [2, 4], dir: UP, cone: 0.3, colors: [c1, c2, WHITE], life: [0.4, 0.6], size: [0.3 * p, 0], gravity: 10 }));
-  // bức tường sóng: lớp ngoài sọc trong suốt + lớp trong đậm, cong về phía trước
-  const W = 7 * p, Hh = 4 * p;
-  const geo = waveGeo(W, Hh, 1.6 * p);
-  const outer = add(new THREE.Mesh(geo, addMat(c2, stripeTex(), 0.55)), 22);
-  const inner = add(new THREE.Mesh(geo, plainMat(C('#1e5fae'), null, 0.55)), 21);
-  const look = V().copy(home).addScaledVector(dir, 10);
+  await tween(0.4, () => SOFT.softEmit({ pos: V(home.x + rnd(-1, 1), home.y + 0.1, home.z + rnd(-1, 1)), count: 2, dir: UP, cone: 0.3, speed: [2, 3.5], colors: FOAM, life: [0.4, 0.6], size: [0.3 * p, 0.6 * p], gravity: 8, hot: 0.3, peak: 0.7 }));
+  // sóng cuộn mềm: thân sóng là các đốm nước mờ đục, đỉnh sóng là bọt trắng (không còn tấm phẳng)
+  const W = 6.5 * p, Hh = 3.2 * p;
   noise({ dur: 1.5, vol: 0.18, f0: 600, f1: 1400, q: 0.4 });
   let hitDone = false;
-  const bubbles = [];
-  await tween(1.25, (k, dt) => {
-    const rise = ease.out(clamp01(k / 0.3)), fall = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
-    const d = -1 + ease.inOut(k) * (L + 2.5);
+  await tween(1.15, k => {
+    const rise = ease.out(clamp01(k / 0.3)), fall = k > 0.82 ? 1 - (k - 0.82) / 0.18 : 1;
+    const d = -1 + ease.inOut(k) * (L + 2.5), h = Hh * rise * fall;
     const pos = V().copy(home).addScaledVector(dir, d);
-    [outer, inner].forEach(m => {
-      m.position.set(pos.x, home.y, pos.z);
-      m.lookAt(V(look.x, home.y, look.z));
-      m.scale.set(1, Math.max(0.02, rise * fall), 1);
-    });
-    inner.position.addScaledVector(dir, -0.15);
-    stripeTex().offset.y += dt * 1.5;
-    // bọt trắng ở đỉnh sóng
-    const top = V().copy(pos).addScaledVector(dir, 1.6 * p * rise).add(V(0, Hh * rise * fall * 0.92, 0));
-    for (let i = 0; i < 3; i++) emit({ pos: V().copy(top).addScaledVector(side, rnd(-W / 2, W / 2)), count: 1, speed: [1, 3], dir: V().copy(dir).add(V(0, 0.6, 0)).normalize(), cone: 0.5, colors: [WHITE, c2], life: [0.4, 0.7], size: [0.35 * p, 0], gravity: 8 });
-    // chân sóng tung nước
-    emit({ pos: V().copy(pos).addScaledVector(side, rnd(-W / 2, W / 2)).add(V(0, 0.1, 0)), count: 2, speed: [2, 4], dir: V().copy(dir).add(UP).normalize(), cone: 0.5, colors: [c1, c2, WHITE], life: [0.3, 0.5], size: [0.3 * p, 0], gravity: 10 });
-    if (!hitDone && d >= L - 0.5) {
-      hitDone = true;
-      megaBoom(S, end, { k: 1.6, kb: 1.2, tint: [1.4, 2.2, 3.6], flash: '#bfe6ff' });
-      if (!missed) lift(T, kk => Math.sin(kk * Math.PI) * 1.6 * p, 0.55);
+    // thân sóng + bọt đỉnh: các cụm khói nước mờ đục (tròn mềm), sống ngắn, trôi về trước
+    for (let n = 0; n < (low() ? 2 : 4); n++) {
+      const s0 = rnd(-0.5, 0.5) * W, base = V().copy(pos).addScaledVector(side, s0);
+      const hh = h * (0.75 + 0.25 * Math.cos(s0 / W * 3)), crest = Math.random() < 0.35;
+      const m = spr(tex('smoke'), crest ? FOAM[(Math.random() * 3) | 0] : DEEP[(Math.random() * 3) | 0], 0.01, { add: false, opacity: crest ? 0.9 : 0.8, rot: rnd(0, 6) });
+      m.renderOrder = crest ? 23 : 22;
+      m.position.copy(base).add(V(0, crest ? hh : rnd(0.15, 0.85) * hh, 0)).addScaledVector(dir, crest ? 0.5 * p : 0);
+      const v = V().copy(dir).multiplyScalar(rnd(1.5, 3)).add(V(0, crest ? -0.5 : 0.6, 0)), sz = (crest ? rnd(0.9, 1.4) : rnd(1.3, 2)) * p;
+      tween(0.45, (kk, ddt) => { m.position.addScaledVector(v, ddt); m.scale.setScalar(sz * (0.6 + 0.6 * kk)); m.material.opacity = (crest ? 0.9 : 0.8) * (1 - kk * kk); m.material.rotation += ddt; }).then(() => kill(m));
     }
+    // giọt bắn
+    emit({ pos: V().copy(pos).addScaledVector(side, rnd(-W / 2, W / 2)).add(V(0, h * 0.9, 0)), count: 2, speed: [2, 4], dir: V().copy(dir).add(UP).normalize(), cone: 0.6, colors: FOAM, life: [0.3, 0.6], size: [0.14 * p, 0], gravity: 10 });
+    if (!hitDone && d >= L - 0.5) { hitDone = true; megaBoom(S, end, { k: 1.6, tint: [1.4, 2.2, 3.6], flash: '#bfe6ff' }); }
   });
   if (!hitDone) megaBoom(S, end);
-  kill(outer); kill(inner); geo.dispose();
-  // sóng vỡ: mưa nước + mặt nước loang
-  const pool = groundDisc(g, c1, 0.1, { add: true, opacity: 0.45 });
-  for (let i = 0; i < 4; i++) setTimeout(() => shockRing(g, i % 2 ? c2 : c1, 0.4, (3 + i) * p, 0.7, true), i * 120);
-  await tween(0.8, k => {
-    pool.scale.setScalar(3.8 * p * ease.out(k)); pool.material.opacity = 0.45 * (1 - k);
-    emit({ pos: V(g.x + rnd(-2.5, 2.5) * p, g.y + rnd(2, 3.5), g.z + rnd(-2.5, 2.5) * p), count: 2, speed: [0.2, 0.5], dir: V(0, -1, 0), colors: [c2, WHITE], life: [0.4, 0.6], size: [0.18 * p, 0.1], gravity: 14 });
+  // xoáy nước cuốn quanh địch (Hydro Vortex) + mặt nước loang
+  const sw = softSwirl(g, Math.max(1, T.width * 0.8) * p, Math.max(2.2, T.height * 1.6) * p, [c1, C('#2f7fd0'), C('#d8f2ff')], low() ? 14 : 26, 0.5);
+  const pool = groundGlow(g, c1, 0.1, 0.45);
+  tone({ type: 'sine', f0: 300, f1: 900, dur: 0.9, vol: 0.05 });
+  await tween(0.95, k => {
+    sw.update(Math.min(1, k * 3), 1 - Math.max(0, (k - 0.7) / 0.3));
+    pool.scale.setScalar(4.5 * p * ease.out(k)); pool.material.opacity = 0.45 * (1 - k);
+    if (Math.random() < 0.6) emit({ pos: V(g.x + rnd(-1.5, 1.5) * p, g.y + rnd(1, 2.5) * p, g.z + rnd(-1.5, 1.5) * p), count: 1, speed: [1, 2.5], colors: FOAM, life: [0.4, 0.6], size: [0.15 * p, 0.05], gravity: 12 });
   });
-  kill(pool);
+  sw.kill(); kill(pool);
 });
 
 // 4) ĐIỆN — Thiên Lôi Vạn Tia
@@ -593,190 +571,122 @@ const electricMega = mega('Thiên Lôi Vạn Tia', async S => {
   }
   // tất cả nhập lại thành 1 cột điện lớn
   const from = V(g.x, cy, g.z), to = missed ? V(g.x, g.y, g.z) : T.worldCenter(V());
-  const col = add(new THREE.Mesh(tcyl(), addMat(C('#fff8c0'), null, 1)), 24);
-  const col2 = add(new THREE.Mesh(tcyl(), addMat(c1, stripeTex(), 0.7)), 23);
+  const col = softBeam(nq(24, 14), [c1, C('#ffe14d')], [WHITE, C('#fffbe0')], 1.3 * p, { bodyOp: 0.55, bodyAdd: true, coreK: 0.4 });
   cl.tint('#e8e4ff');
   for (let j = 0; j < 5; j++) bolt(from, V(to.x + rnd(-0.3, 0.3), g.y, to.z + rnd(-0.3, 0.3)), j % 2 ? c2 : c1, (j ? 1.6 : 3.2) * p);
   megaBoom(S, to, { k: 1.6, kb: 0.4, tint: [3.2, 3.2, 1.2], flash: '#fff6b0' });
-  const crack = add(new THREE.Mesh(planeGeo(), addMat(c1, mt('crack'), 1)), 19);
-  crack.rotation.x = -Math.PI / 2; crack.position.set(g.x, g.y + 0.05, g.z); crack.scale.setScalar(5.5 * p);
+  const crack = groundGlow(g, c1, 5.5 * p, 0.8);
   await tween(0.9, (k, dt) => {
     const f = 1 - ease.in(k);
-    stretch(col, from, V(g.x, g.y, g.z), 0.45 * p * f * (0.7 + 0.3 * Math.random()));
-    stretch(col2, from, V(g.x, g.y, g.z), 0.9 * p * f);
-    stripeTex().offset.y -= dt * 8;
-    crack.material.opacity = f * (0.5 + 0.5 * Math.random());
+    col.set(from, V(g.x, g.y, g.z), 1, f * (0.75 + 0.25 * Math.random()), 0.12);
+    crack.material.opacity = 0.8 * f * (0.5 + 0.5 * Math.random());
     cl.set(1, 0.95 * (1 - k));
     if (Math.random() < 0.6) { const a = rnd(0, 6.28), r = rnd(0.5, 4) * p; bolt(V(g.x + Math.cos(a) * r * 0.25, g.y + 0.1, g.z + Math.sin(a) * r * 0.25), V(g.x + Math.cos(a) * r, g.y + 0.1, g.z + Math.sin(a) * r), c1, 0.45 * p); }
   });
-  kill(col); kill(col2); kill(crack); cl.kill();
+  col.kill(); kill(crack); cl.kill();
 });
 
 // 5) CỎ — Rừng Thần Trỗi Dậy
-function tubeGrow(pts, r, mat) {
-  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 6, false);
-  const m = add(new THREE.Mesh(geo, mat), 21);
-  m.geometry.setDrawRange(0, 0);
-  return { m, n: geo.index.count, set(k) { m.geometry.setDrawRange(0, Math.floor(this.n * clamp01(k) / 3) * 3); } };
-}
 const grassMega = mega('Rừng Thần Trỗi Dậy', async S => {
   const { A, T, p, c1, c2, dir, side, missed } = S;
   const end = aim(S), g = groundAt(S, end);
-  const treeAt = V().copy(g).addScaledVector(dir, 2.2 * p + T.width * 0.4).addScaledVector(side, 0.6);
-  const bark = keep(new THREE.MeshLambertMaterial({ color: C('#6b4a2b'), flatShading: true }));
-  const leafM = keep(new THREE.MeshLambertMaterial({ color: C('#3f9e3a'), emissive: c1, emissiveIntensity: 0.25, flatShading: true }));
-  // thân cây khổng lồ mọc lên, đất nứt
-  const trunk = add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 1, 9), bark), 21);
-  const crowns = [];
-  const cn = nq(7, 4);
-  for (let i = 0; i < cn; i++) {
-    const a = i / cn * Math.PI * 2;
-    crowns.push({ m: add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leafM), 21), off: V(Math.cos(a) * 1.3, rnd(-0.3, 0.5), Math.sin(a) * 1.3).multiplyScalar(p), r: rnd(0.9, 1.3) * p });
-  }
-  crowns.push({ m: add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leafM), 21), off: V(0, 0.7 * p, 0), r: 1.5 * p });
-  const TH = 4.2 * p;
-  noise({ dur: 0.9, vol: 0.14, f0: 200, f1: 600, q: 0.6 });
+  const LEAF = [C('#3f9e3a'), C('#6fd14a'), c1], PETAL = [C('#ff8fc8'), C('#ffd1ea'), C('#fff0a8')];
+  // mặt đất phủ xanh dưới chân địch, mầm lá bốc lên
+  const lawn = groundGlow(g, C('#4fbf3a'), 0.1, 0.55, TX.glow, false);
+  noise({ dur: 0.9, vol: 0.12, f0: 200, f1: 600, q: 0.6 });
   tone({ type: 'triangle', f0: 70, f1: 140, dur: 0.9, vol: 0.06 });
-  shake(0.15, 0.6);
-  await tween(0.8, k => {
-    const e = ease.out(k);
-    trunk.scale.set(p * (0.6 + 0.4 * e), TH * e, p * (0.6 + 0.4 * e));
-    trunk.position.set(treeAt.x, treeAt.y + TH * e / 2, treeAt.z);
-    crowns.forEach((c, i) => {
-      const ce = ease.back(clamp01((k - 0.35 - i * 0.03) / 0.5));
-      c.m.position.set(treeAt.x + c.off.x * ce, treeAt.y + TH * e + c.off.y, treeAt.z + c.off.z * ce);
-      c.m.scale.setScalar(Math.max(0.01, c.r * ce));
-    });
-    if (Math.random() < 0.5) dust(treeAt, 4);
+  await tween(0.55, k => {
+    lawn.scale.setScalar(6 * p * ease.out(k));
+    SOFT.softEmit({ pos: V(g.x + rnd(-2.5, 2.5) * p, g.y + 0.1, g.z + rnd(-2.5, 2.5) * p), count: 1, add: false, dir: UP, cone: 0.3, speed: [1, 2], colors: LEAF, life: [0.4, 0.6], size: [0.3 * p, 0.6 * p], gravity: -1, hot: 0.2, peak: 0.8 });
   });
-  // rễ trồi lên quấn địch
-  const rootM = keep(new THREE.MeshLambertMaterial({ color: C('#7a5532'), flatShading: true }));
-  const roots = [];
-  const Rr = Math.max(0.6, T.width * 0.5);
-  for (let r = 0; r < 3; r++) {
-    const pts = [V(treeAt.x, treeAt.y - 0.2, treeAt.z)];
-    const a0 = r / 3 * Math.PI * 2;
-    pts.push(V().lerpVectors(treeAt, g, 0.5).add(V(Math.cos(a0) * 0.8, 0.3, Math.sin(a0) * 0.8)));
-    for (let i = 0; i < 6; i++) { const a = a0 + i / 6 * Math.PI * 2; pts.push(V(g.x + Math.cos(a) * Rr, g.y + 0.2 + i * 0.12 * T.height, g.z + Math.sin(a) * Rr)); }
-    roots.push(tubeGrow(pts, 0.1 * p, rootM));
-  }
-  tone({ type: 'sawtooth', f0: 180, f1: 90, dur: 0.5, vol: 0.05 });
-  await tween(0.5, k => roots.forEach(r => r.set(ease.out(k))));
-  if (!missed) { chip(S, end, 0.4); T.squash.set(0.85, 1.05); }
-  // hoa nở bung trên tán
-  const flowers = [];
-  for (let i = 0; i < nq(12, 6); i++) {
-    const c = crowns[i % crowns.length];
-    const f = spr(TX.glow, i % 2 ? C('#ff8fc8') : C('#fff0a8'), 0.01);
-    const off = V(rnd(-1, 1), rnd(-0.6, 1), rnd(-1, 1)).normalize().multiplyScalar(c.r);
-    f.position.copy(c.m.position).add(off);
-    flowers.push({ f, sz: rnd(0.4, 0.7) * p, d: rnd(0, 0.3) });
-  }
-  [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'sine', f0: f, f1: f, dur: 0.3, vol: 0.04, delay: i * 0.08 }));
-  await tween(0.45, k => flowers.forEach(x => x.f.scale.setScalar(x.sz * ease.back(clamp01((k - x.d) / 0.5)))));
-  // bão cánh hoa lao vào địch
-  noise({ dur: 0.6, vol: 0.12, f0: 2000, f1: 900, q: 0.8 });
-  await tween(0.55, () => {
-    for (let i = 0; i < (low() ? 2 : 5); i++) {
-      const fl = flowers[(Math.random() * flowers.length) | 0].f.position;
-      emit({ pos: fl, count: 1, speed: [6, 9], dir: V().subVectors(end, fl).normalize(), cone: 0.15, colors: [C('#ff8fc8'), C('#ffd1ea'), C('#fff0a8'), c1], life: [0.35, 0.5], size: [0.3 * p, 0.15] });
+  // dây leo mềm (chuỗi đốm lá) mọc xoắn quanh địch
+  const R = Math.max(0.7, T.width * 0.55), H = Math.max(1.6, T.height * 1.15);
+  const vines = [0, 1, 2].map(i => ({ ch: blobChain(low() ? 12 : 22, TX.glow, LEAF, 0.42 * p, { add: false, opacity: 0.9 }), a0: i / 3 * Math.PI * 2 }));
+  const leaves = [];
+  tone({ type: 'sawtooth', f0: 180, f1: 90, dur: 0.6, vol: 0.05 });
+  await tween(0.65, k => {
+    const e = ease.out(k);
+    vines.forEach(v => v.ch.place(0, e, (t, i, o) => { const a = v.a0 + t * Math.PI * 3; o.set(g.x + Math.cos(a) * R * (1.2 - t * 0.3), g.y + 0.1 + t * H, g.z + Math.sin(a) * R * (1.2 - t * 0.3)); }, t => 0.7 + 0.5 * (1 - t)));
+    if (Math.random() < 0.5 && leaves.length < 10) {
+      const lf = spr(tex('leaf'), LEAF[leaves.length % 3], 0.01, { add: false, rot: rnd(0, 6) });
+      const a = rnd(0, 6.28), t = rnd(0.1, e);
+      lf.position.set(g.x + Math.cos(a) * R, g.y + t * H, g.z + Math.sin(a) * R);
+      leaves.push(lf); tween(0.25, kk => lf.scale.setScalar(0.45 * p * ease.back(kk)));
     }
   });
-  megaBoom(S, end, { k: 1.6, kb: 0.5, tint: [2, 3, 1.4], flash: '#e9ffd8' });
-  for (let i = 0; i < nq(12, 5); i++) {
-    const lf = add(new THREE.Mesh(planeGeo(), leafMat()), 22);
-    lf.position.copy(end); lf.scale.setScalar(0.4 * p);
-    const v = V(rnd(-3, 3), rnd(2, 5), rnd(-3, 3)), w = V(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8));
-    tween(1.1, (k, dt) => { v.y -= 6 * dt; v.multiplyScalar(0.97); lf.position.addScaledVector(v, dt); lf.rotation.x += w.x * dt; lf.rotation.z += w.z * dt; if (k > 0.7) lf.scale.setScalar(0.4 * p * (1 - (k - 0.7) / 0.3)); }).then(() => kill(lf));
+  if (!missed) { chip(S, end, 0.4); T.squash.set(0.85, 1.05); }
+  // hoa nở quanh sân: quầng hồng vàng mềm
+  const flowers = [];
+  for (let i = 0; i < nq(8, 4); i++) {
+    const a = i / 8 * Math.PI * 2 + rnd(-0.2, 0.2), r = rnd(2.2, 3.6) * p;
+    const f = spr(TX.glow, PETAL[i % 3], 0.01, { opacity: 0.85 });
+    f.position.set(g.x + Math.cos(a) * r, g.y + rnd(0.6, 1.6), g.z + Math.sin(a) * r);
+    flowers.push({ f, sz: rnd(0.9, 1.4) * p, d: i * 0.04 });
   }
-  await wait(0.35);
-  // cây thu về lòng đất
-  roots.forEach(r => tween(0.35, k => r.set(1 - k)).then(() => kill(r.m)));
-  flowers.forEach(x => kill(x.f));
-  await tween(0.5, k => {
-    const e = 1 - ease.in(k);
-    trunk.scale.y = Math.max(0.01, TH * e); trunk.position.y = treeAt.y + TH * e / 2;
-    crowns.forEach(c => { c.m.scale.setScalar(Math.max(0.01, c.r * e)); c.m.position.y = treeAt.y + TH * e + c.off.y * e; });
-    if (Math.random() < 0.4) dust(treeAt, 3);
+  [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'sine', f0: f, f1: f, dur: 0.3, vol: 0.04, delay: i * 0.08 }));
+  await tween(0.4, k => flowers.forEach(x => x.f.scale.setScalar(x.sz * ease.back(clamp01((k - x.d) / 0.6)))));
+  // bão cánh hoa từ mọi bông dồn vào địch
+  noise({ dur: 0.6, vol: 0.12, f0: 2000, f1: 900, q: 0.8 });
+  await tween(0.5, () => {
+    for (let i = 0; i < (low() ? 2 : 4); i++) {
+      const fl = flowers[(Math.random() * flowers.length) | 0].f.position;
+      SOFT.softEmit({ pos: fl, count: 1, colors: PETAL, life: [0.35, 0.45], size: [0.35 * p, 0.2 * p], toward: end, hot: 0.4 });
+      emit({ pos: fl, count: 1, speed: [6, 9], dir: V().subVectors(end, fl).normalize(), cone: 0.15, colors: PETAL, life: [0.3, 0.45], size: [0.2 * p, 0.1] });
+    }
   });
-  kill(trunk); crowns.forEach(c => kill(c.m)); bark.dispose(); leafM.dispose(); rootM.dispose();
+  megaBoom(S, end, { k: 1.6, tint: [2, 3, 1.4], flash: '#e9ffd8' });
+  for (let i = 0; i < nq(16, 6); i++) emit({ pos: end, count: 1, speed: [2, 5], dir: UP, cone: 1, colors: [...PETAL, ...LEAF], life: [0.8, 1.2], size: [0.22 * p, 0.12], gravity: 3, drag: 1.5 });
+  // tàn đi: dây leo rút, hoa mờ
+  await tween(0.55, k => {
+    vines.forEach(v => v.ch.fade(0.9 * (1 - k)));
+    leaves.forEach(l => { l.material.opacity = 1 - k; });
+    flowers.forEach(x => { x.f.material.opacity = 0.85 * (1 - k); });
+    lawn.material.opacity = 0.55 * (1 - k);
+  });
+  vines.forEach(v => v.ch.kill()); leaves.forEach(kill); flowers.forEach(x => kill(x.f)); kill(lawn);
 });
 
 // 6) BĂNG — Kỷ Băng Hà
 const iceMega = mega('Kỷ Băng Hà', async S => {
   const { A, T, p, c1, c2, dir, side, missed } = S;
   const home = V().copy(A.group.position), end = aim(S), g = groundAt(S, end);
-  const mid = V().lerpVectors(home, g, 0.5);
-  // băng lan khắp sân + tuyết rơi
-  const sheet = groundDisc(home, C('#cdefff'), 0.1, { opacity: 0.65 });
-  const sheen = groundDisc(home, c2, 0.1, { add: true, opacity: 0.35 });
+  const mid = V().lerpVectors(home, g, 0.5), L = home.distanceTo(g);
+  const ICE = [C('#e8f8ff'), C('#bfe6ff'), c2];
+  // sương giá phủ khắp sân + tuyết rơi
+  const sheet = groundGlow(mid, C('#dff4ff'), 0.1, 0.6, TX.glow, false);
   tone({ type: 'sine', f0: 1800, f1: 2600, dur: 0.7, vol: 0.04 });
   noise({ dur: 2.2, vol: 0.08, f0: 3000, f1: 5000, q: 0.7 });
-  const L = home.distanceTo(g);
-  await tween(0.55, k => {
-    const r = (L + 3) * ease.out(k);
-    sheet.scale.setScalar(r); sheen.scale.setScalar(r * 0.98);
-    sheet.position.lerpVectors(home, mid, k * 0.9); sheet.position.y = home.y + 0.04;
-    sheen.position.copy(sheet.position); sheen.position.y += 0.01;
+  await tween(0.5, k => {
+    sheet.scale.setScalar((L + 6) * ease.out(k));
     for (let i = 0; i < 3; i++) emit({ pos: V(mid.x + rnd(-6, 6), g.y + rnd(3, 5), mid.z + rnd(-6, 6)), count: 1, speed: [0.4, 0.8], dir: V(rnd(-0.3, 0.3), -1, rnd(-0.3, 0.3)).normalize(), colors: [WHITE, c2], life: [1.2, 1.6], size: [0.12 * p, 0.08] });
   });
-  // các hàng gai băng nối tiếp chạy tới địch
-  const spikes = [];
-  const rows = nq(6, 4);
-  for (let r = 0; r < rows; r++) {
-    const t = (r + 1) / (rows + 1);
-    const c = V().lerpVectors(home, g, t);
-    const n = 3 + (r % 2);
-    for (let j = 0; j < n; j++) {
-      const m = add(new THREE.Mesh(coneGeo(), crystalMat(C('#d8f6ff'), c1)), 21);
-      m.position.copy(c).addScaledVector(side, (j - (n - 1) / 2) * 0.7 * p);
-      m.rotation.set(rnd(-0.35, 0.35), rnd(0, 6), rnd(-0.35, 0.35));
-      spikes.push({ m, t, h: (0.6 + t) * p * rnd(0.8, 1.2), w: 0.22 * p, y: c.y });
-    }
-  }
+  // bão tuyết xoáy quanh địch, sương giá nở dưới chân
+  const R = Math.max(1, T.width * 0.75) * p, H = Math.max(2, T.height * 1.5) * p;
+  const sw = softSwirl(g, R, H, ICE, low() ? 14 : 26, 0.5);
+  frostBloom(S, g, p * 1.5);
+  tone({ type: 'sawtooth', f0: 900, f1: 400, dur: 0.8, vol: 0.03 });
+  // khối băng tuyết khổng lồ tụ trên đầu địch (cụm đốm mềm), rồi nện xuống
+  const top = V(g.x, g.y + H + 1.6 * p, g.z);
+  const orb = softOrb(ICE, C('#ffffff'), low() ? 4 : 7, { op: 0.85, coreOp: 0.7 });
   let chipped = 0;
-  await tween(0.6, k => spikes.forEach(s => {
-    const lt = clamp01((k - s.t * 0.8) / 0.15);
-    if (lt > 0 && !s.on) { s.on = true; tone({ type: 'triangle', f0: rnd(1800, 2600), f1: 1200, dur: 0.1, vol: 0.04 }); emit({ pos: s.m.position, count: 4, speed: [1, 2], colors: [WHITE, c2], life: [0.2, 0.4], size: [0.15 * p, 0] }); if (!missed && s.t > 0.7 && chipped < 2) { chipped++; chip(S, end, 0.25); } }
-    const e = ease.back(lt);
-    s.m.scale.set(s.w, Math.max(0.01, s.h * e), s.w); s.m.position.y = s.y + s.h * e * 0.45;
-  }));
-  // núi băng nhốt địch
+  await tween(0.8, k => {
+    sw.update(Math.min(1, k * 2.5), 1);
+    orb.pos.copy(top); orb.set(1.6 * p * ease.out(k));
+    if (Math.random() < 0.5) SOFT.softEmit({ pos: V(top.x + rnd(-2, 2), top.y + rnd(-0.5, 0.5), top.z + rnd(-2, 2)), count: 1, colors: ICE, life: [0.3, 0.4], size: [0.4 * p, 0.2 * p], toward: top, hot: 0.3 });
+    if (k > 0.5 && Math.random() < 0.3) glint(V(g.x + rnd(-R, R), g.y + rnd(0.2, H), g.z + rnd(-R, R)), WHITE, 0.5 * p, 0.3);
+    if (!missed && k > 0.4 && chipped < 1) { chipped++; chip(S, end, 0.3); }
+  });
+  Sfx.whoosh(p * 1.5, 0.2);
   const c = missed ? V().copy(end) : T.worldCenter(V());
-  const berg = add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), crystalMat(C('#bfefff'), c1)), 24);
-  berg.material.opacity = 0.6;
-  const bergG = groundAt(S, c);
-  const sx = Math.max(0.9, T.width * 0.85) * p, sy = Math.max(1.1, T.height * 0.9) * p;
-  const shards = [];
-  for (let i = 0; i < nq(6, 3); i++) {
-    const a = i / 6 * Math.PI * 2;
-    const m = add(new THREE.Mesh(coneGeo(), crystalMat(C('#e6faff'), c1)), 24);
-    m.position.set(bergG.x + Math.cos(a) * sx * 0.8, bergG.y, bergG.z + Math.sin(a) * sx * 0.8);
-    m.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
-    shards.push({ m, h: rnd(1.4, 2.2) * sy });
-  }
-  if (!missed) T.flash([1.6, 2.4, 3.6], 1.4);
-  tone({ type: 'triangle', f0: 2400, f1: 900, dur: 0.4, vol: 0.07 });
-  noise({ dur: 0.3, vol: 0.12, f0: 6000, f1: 2000, q: 1 });
-  await tween(0.35, k => {
-    const e = ease.back(k);
-    berg.position.copy(c); berg.scale.set(sx * e, sy * e, sx * e); berg.rotation.y = k * 0.8;
-    shards.forEach(s => { s.m.scale.set(0.35 * p, s.h * e, 0.35 * p); s.m.position.y = bergG.y + s.h * e * 0.45; });
-  });
-  // vết nứt sáng lan trên núi băng
-  const glints = [];
-  await tween(0.45, () => { if (Math.random() < 0.6) { const gl = glow(V().copy(c).add(V(rnd(-1, 1) * sx, rnd(-0.8, 0.8) * sy, rnd(-1, 1) * sx)), WHITE, 0.6 * p, 0.2, { grow: 1.6 }); glints.push(gl); tone({ type: 'square', f0: rnd(3000, 4000), f1: 2000, dur: 0.04, vol: 0.03 }); } });
-  // vỡ vụn
-  kill(berg); shards.forEach(s => kill(s.m));
-  debris(c, bergG.y, crystalMat(C('#dff7ff'), c1), nq(18, 8), 0.2 * p, p, [4, 8]);
+  await tween(0.18, k => { orb.pos.lerpVectors(top, c, ease.in(k)); orb.set(1.6 * p * (1 + 0.2 * k)); sw.update(1, 1); });
+  orb.kill();
+  if (!missed) T.flash([1.6, 2.4, 3.6], 1.0);
+  megaBoom(S, c, { k: 1.6, tint: [2.2, 3, 3.8], flash: '#e8f8ff' });
+  for (let i = 0; i < nq(10, 5); i++) SOFT.softEmit({ pos: c, count: 1, add: false, dir: V(rnd(-1, 1), rnd(0.2, 1), rnd(-1, 1)).normalize(), cone: 0.3, speed: [3, 6], colors: ICE, life: [0.5, 0.8], size: [0.6 * p, 1.4 * p], drag: 2.5, gravity: 2, hot: 0.2, peak: 0.8 });
+  for (let i = 0; i < nq(8, 4); i++) glint(V(c.x + rnd(-1.5, 1.5), c.y + rnd(-0.8, 1.2), c.z + rnd(-1.5, 1.5)), WHITE, 0.6 * p, 0.35, i * 50);
   noise({ dur: 0.5, vol: 0.18, f0: 7000, f1: 2000, q: 1 });
-  megaBoom(S, c, { k: 1.6, kb: 0.6, tint: [2.2, 3, 3.8], flash: '#e8f8ff' });
-  await wait(0.4);
-  await tween(0.5, k => {
-    spikes.forEach(s => { s.m.scale.y = Math.max(0.01, s.h * (1 - k)); s.m.position.y = s.y + s.h * (1 - k) * 0.45; });
-    sheet.material.opacity = 0.65 * (1 - k); sheen.material.opacity = 0.35 * (1 - k);
-  });
-  spikes.forEach(s => kill(s.m)); kill(sheet); kill(sheen);
+  await tween(0.6, k => { sw.update(1, 1 - k); sheet.material.opacity = 0.6 * (1 - k); });
+  sw.kill(); kill(sheet);
 });
 
 // 7) GIÁC ĐẤU — Bách Liên Quyền
@@ -791,10 +701,9 @@ const fightingMega = mega('Bách Liên Quyền', async S => {
   for (let i = 0; i < N; i++) {
     const off = V().addScaledVector(sd, rnd(-0.9, 0.9) * (T.width * 0.7 + 0.4)).addScaledVector(u, rnd(-0.7, 0.8) * (T.height * 0.6 + 0.3));
     const pos = V().copy(at).add(off);
-    const f = spr(mt('fist'), i % 2 ? C('#ffb347') : C('#ffe0a0'), 0.01, { rot: rnd(-0.5, 0.5) });
-    f.position.copy(pos);
-    tween(0.16, k => { f.scale.setScalar(1.1 * p * (0.5 + 0.5 * ease.out(k))); f.material.opacity = 1 - ease.in(k); }).then(() => kill(f));
-    glow(pos, c1, 0.9 * p, 0.12, { grow: 1.6 });
+    // mỗi cú đấm: quầng cam mềm + khí bung (bỏ hình nắm tay)
+    glow(pos, i % 2 ? C('#ff9b2e') : c1, 1.1 * p, 0.16, { grow: 1.7, opacity: 0.6 });
+    SOFT.softEmit({ pos, count: 2, speed: [1.5, 3], colors: [C('#ffb347'), C('#ff8a3d'), c1], life: [0.2, 0.35], size: [0.3 * p, 0.7 * p], drag: 3, hot: 0.4, peak: 0.7 });
     emit({ pos, count: 6, speed: [2, 4], colors: [c1, WHITE, C('#ffd36a')], life: [0.1, 0.25], size: [0.18 * p, 0] });
     A.body.position.addScaledVector(dir, (i % 2 ? 0.08 : -0.08));
     A.squash.set(i % 2 ? 1.15 : 0.9, i % 2 ? 0.9 : 1.1);
@@ -814,18 +723,18 @@ const fightingMega = mega('Bách Liên Quyền', async S => {
     emit({ pos: V(c.x + rnd(-0.6, 0.6), c.y + rnd(-0.5, 0.5), c.z + rnd(-0.6, 0.6)), count: 3, colors: [C('#ff9b2e'), C('#ffd36a')], life: [0.25, 0.25], size: [0.35 * p, 0.05], toward: c });
   });
   // cú đấm khổng lồ
-  const big = spr(mt('fist'), C('#ffb347'), 0.01), bigG = spr(TX.glow, C('#ff9b2e'), 0.01);
+  const big = spr(TX.glow, C('#ffb070'), 0.01, { opacity: 0.45 }), bigG = spr(TX.glow, C('#ff9b2e'), 0.01, { opacity: 0.35 });
   big.position.copy(at); bigG.position.copy(at);
   Sfx.whoosh(p * 1.8, 0.2);
-  await tween(0.14, k => { A.body.position.copy(base).addScaledVector(dir, 0.3 * k); big.scale.setScalar(5 * p * ease.out(k)); bigG.scale.setScalar(7 * p * ease.out(k)); });
+  await tween(0.14, k => { A.body.position.copy(base).addScaledVector(dir, 0.3 * k); big.scale.setScalar(2.4 * p * ease.out(k)); bigG.scale.setScalar(4.5 * p * ease.out(k)); });
   A.squash.set(1.35, 0.8);
   megaBoom(S, at, { k: 1.7, kb: 1.6, tint: [3.2, 2, 1.2], flash: '#ffe3b8' });
   for (let i = 0; i < 3; i++) {
-    const rg = spr(TX.ring, i === 1 ? WHITE : C('#ffb347'), 0.4);
+    const rg = spr(TX.ring, i === 1 ? C('#ffe0b0') : C('#ffb347'), 0.4);
     rg.position.copy(at);
     tween(0.5 + i * 0.1, k => { rg.scale.setScalar((0.5 + (5 + i * 2) * ease.out(k)) * p); rg.material.opacity = 1 - k; }).then(() => kill(rg));
   }
-  await tween(0.4, k => { big.scale.setScalar(5 * p * (1 + k * 0.3)); big.material.opacity = 1 - k; bigG.material.opacity = 1 - k; });
+  await tween(0.4, k => { big.scale.setScalar(2.4 * p * (1 + k * 0.4)); big.material.opacity = 0.45 * (1 - k); bigG.material.opacity = 0.35 * (1 - k); if (k < 0.5) SOFT.softEmit({ pos: at, count: 2, speed: [3, 6], colors: [C('#ffb347'), C('#ff8a3d'), c1], life: [0.35, 0.6], size: [0.6 * p, 1.3 * p], drag: 3, hot: 0.45, peak: 0.75 }); });
   kill(big); kill(bigG);
   await dashBack(S, 0.45);
 });
@@ -846,13 +755,13 @@ const poisonMega = mega('Mưa Axit', async S => {
   });
   // mưa độc: vạch rơi + tóe nước + vũng loang nhiều chỗ
   const drops = [];
-  for (let i = 0; i < nq(36, 14); i++) drops.push({ m: add(new THREE.Mesh(tcyl(), addMat(i % 3 ? c1 : c2, null, 0.85)), 22), t: Math.random(), x: 0, z: 0 });
+  for (let i = 0; i < nq(30, 12); i++) drops.push({ m: spr(TX.glow, i % 3 ? c1 : c2, 0.01, { opacity: 0.9 }), t: Math.random(), x: 0, z: 0 });
   const respawn = d => { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * 3.4 * p; d.x = mid.x + Math.cos(a) * r; d.z = mid.z + Math.sin(a) * r; d.t = 0; };
   drops.forEach(d => { respawn(d); d.t = Math.random(); });
   const pools = [];
   for (let i = 0; i < nq(6, 3); i++) {
     const a = rnd(0, 6.28), r = i === 0 ? 0 : rnd(0.8, 3) * p;
-    pools.push({ m: groundDisc(V(g.x + Math.cos(a) * r, g.y, g.z + Math.sin(a) * r), C('#5d1a7c'), 0.01, { opacity: 0.85 }), r: (i === 0 ? 1.6 : rnd(0.5, 1)) * p, d: rnd(0, 0.4) });
+    pools.push({ m: groundGlow(V(g.x + Math.cos(a) * r, g.y, g.z + Math.sin(a) * r), C('#6a2a8a'), 0.01, 0.75, TX.glow, false), r: (i === 0 ? 3.4 : rnd(1.2, 2)) * p, d: rnd(0, 0.4) });
   }
   noise({ dur: 1.4, vol: 0.12, f0: 5000, f1: 3000, q: 0.4 });
   let chipT = 0;
@@ -864,13 +773,13 @@ const poisonMega = mega('Mưa Axit', async S => {
         if (Math.random() < 0.5) emit({ pos: V(d.x, g.y + 0.05, d.z), count: 3, speed: [0.8, 1.6], dir: UP, cone: 0.8, colors: [c1, c2], life: [0.15, 0.3], size: [0.1 * p, 0], gravity: 8 });
         respawn(d);
       }
-      stretch(d.m, V(d.x, Math.max(g.y, y), d.z), V(d.x, Math.max(g.y, y) + 0.5, d.z), 0.03 * p);
+      d.m.position.set(d.x, Math.max(g.y, y), d.z); d.m.scale.set(0.16 * p, 0.55 * p, 1);   // giọt mưa mềm, kéo dài theo chiều rơi
     });
     pools.forEach(pl => pl.m.scale.setScalar(pl.r * ease.out(clamp01((k - pl.d) / 0.5))));
     if (Math.random() < 0.35) {
       const pl = pools[(Math.random() * pools.length) | 0];
       const b = spr(tex('bubble'), c2, 0.01, { add: false });
-      b.position.set(pl.m.position.x + rnd(-0.5, 0.5) * pl.r, g.y + 0.1, pl.m.position.z + rnd(-0.5, 0.5) * pl.r);
+      b.position.set(pl.m.position.x + rnd(-0.25, 0.25) * pl.r, g.y + 0.1, pl.m.position.z + rnd(-0.25, 0.25) * pl.r);
       const sz = rnd(0.15, 0.32) * p;
       tween(0.35, kk => b.scale.setScalar(sz * ease.out(kk))).then(() => { emit({ pos: b.position, count: 4, speed: [0.5, 1.2], colors: [c1, c2], life: [0.2, 0.35], size: [0.12, 0] }); kill(b); });
       if (Math.random() < 0.4) tone({ type: 'sine', f0: rnd(200, 350), f1: rnd(500, 700), dur: 0.05, vol: 0.03 });
@@ -885,7 +794,7 @@ const poisonMega = mega('Mưa Axit', async S => {
     const dd = V(rnd(-1, 1), rnd(0, 0.8), rnd(-1, 1)).normalize();
     tween(0.9, k => { sm.position.copy(end).addScaledVector(dd, ease.out(k) * 2.2 * p); sm.scale.setScalar((0.8 + k * 2) * p); sm.material.opacity = 0.85 * (1 - k); }).then(() => kill(sm));
   }
-  await tween(0.7, k => { cl.set(1, 0.95 * (1 - k)); pools.forEach(pl => pl.m.material.opacity = 0.85 * (1 - k)); });
+  await tween(0.7, k => { cl.set(1, 0.95 * (1 - k)); pools.forEach(pl => pl.m.material.opacity = 0.75 * (1 - k)); });
   cl.kill(); pools.forEach(pl => kill(pl.m));
 });
 
@@ -905,17 +814,19 @@ const groundMega = mega('Đại Địa Chấn', async S => {
   const L = V(home.x, 0, home.z).distanceTo(V(g.x, 0, g.z)) + 1.5;
   const midP = V().copy(home).addScaledVector(dir, L / 2);
   const ang = Math.atan2(dir.x, dir.z);
-  const mk = (color, isAdd, y, op) => { const m = add(new THREE.Mesh(planeGeo(), isAdd ? addMat(color, null, op) : plainMat(color, null, op)), 18); m.rotation.set(-Math.PI / 2, 0, ang); m.position.set(midP.x, home.y + y, midP.z); return m; };
-  const chasm = mk(C('#1a0f05'), false, 0.04, 0.95);
-  const lava = mk(C('#ff6a1a'), true, 0.05, 0.8);
+  // rãnh nứt mềm: chuỗi vệt tối mép mờ + dung nham sáng bên trong (không còn tấm chữ nhật)
+  const NC = low() ? 8 : 14;
+  const chasm = blobChain(NC, TX.glow, C('#2a1808'), 1.0 * p, { add: false, opacity: 0.8, order: 18 });
+  const lava = blobChain(NC, TX.glow, [C('#ff6a1a'), C('#ffb347')], 0.6 * p, { opacity: 0.85, order: 19 });
+  const wig = Array.from({ length: NC }, () => rnd(-0.35, 0.35));
   noise({ dur: 1.3, vol: 0.22, f0: 200, f1: 50, q: 0.4 });
   const rocks = [];
   let chipT = 0;
   await tween(0.7, (k, dt) => {
     const len = L * ease.out(k), w = 0.25 + 0.75 * ease.out(k);
     const c = V().copy(home).addScaledVector(dir, len / 2);
-    [chasm, lava].forEach((m, i) => { m.position.set(c.x, home.y + 0.04 + i * 0.01, c.z); m.scale.set(w * (i ? 0.5 : 1) * p, len, 1); });
-    lava.material.opacity = 0.6 + 0.3 * Math.sin(Core.time * 18);
+    const at = (t, i, o) => o.copy(home).addScaledVector(dir, t * len).addScaledVector(side, wig[i] * p).setY(home.y + 0.06);
+    chasm.place(0, 1, at, () => w); lava.place(0, 1, at, () => w * (0.8 + 0.2 * Math.sin(Core.time * 18)));
     if (Math.random() < 0.6) shake(0.25 * p, 0.1);
     // đá văng dọc rãnh
     if (Math.random() < 0.6) {
@@ -927,56 +838,56 @@ const groundMega = mega('Đại Địa Chấn', async S => {
     if (!missed && k > 0.5 && (chipT += dt) > 0.15) { chipT = 0; chip(S, end, 0.25); }
   });
   // cột đá khổng lồ trồi lên dưới chân địch, hất tung
-  const pil = add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 1, 7), rockMat(C('#8f7752'))), 21);
-  pil.rotation.y = rnd(0, 6);
+  // khối đá tròn lớn trồi lên dưới chân địch + vòng đá tròn nhỏ quanh (không còn trụ/chông nhọn)
   const PH = 2.4 * p;
+  const pil = add(new THREE.Mesh(rockGeo(1), rockMat(C('#8f7752'))), 21);
+  pil.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
   const ring = [];
   for (let i = 0; i < nq(8, 4); i++) {
     const a = i / 8 * Math.PI * 2;
-    const m = add(new THREE.Mesh(coneGeo(), rockMat(i % 2 ? C('#a88b5e') : C('#6f5a3c'))), 21);
-    m.position.set(g.x + Math.cos(a) * 1.6 * p, g.y, g.z + Math.sin(a) * 1.6 * p);
-    m.rotation.set(Math.sin(a) * 0.5, rnd(0, 6), -Math.cos(a) * 0.5);
-    ring.push({ m, h: rnd(1, 1.7) * p });
+    const m = add(new THREE.Mesh(rockGeo(1), rockMat(i % 2 ? C('#a88b5e') : C('#6f5a3c'))), 21);
+    m.position.set(g.x + Math.cos(a) * 1.7 * p, g.y, g.z + Math.sin(a) * 1.7 * p);
+    m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
+    ring.push({ m, h: rnd(0.45, 0.7) * p });
   }
   tone({ type: 'square', f0: 90, f1: 30, dur: 0.6, vol: 0.12 });
+  S.noLift = true;   // cột đá tự hất địch
   if (!missed) lift(T, kk => (kk < 0.35 ? ease.out(kk / 0.35) : 1 - ease.in((kk - 0.35) / 0.65)) * (PH + 1.8 * p), 1.0, () => T.squash.set(0.9, 1.1)).then(() => { dust(T.group.position, 20); shake(0.4, 0.3); shockRing(T.group.position, c1, 0.4, 3 * p, 0.4, true); });
   await tween(0.22, k => {
     const e = ease.back(k);
-    pil.scale.set(p, PH * e, p); pil.position.set(g.x, g.y + PH * e / 2, g.z);
-    ring.forEach(r => { r.m.scale.set(0.4 * p, r.h * e, 0.4 * p); r.m.position.y = g.y + r.h * e * 0.5; });
+    pil.scale.set(1.15 * p * e, PH * 0.5 * e, 1.15 * p * e); pil.position.set(g.x, g.y + PH * 0.3 * e, g.z);
+    ring.forEach(r => { r.m.scale.setScalar(r.h * Math.max(0.01, e)); r.m.position.y = g.y + r.h * e * 0.4; });
+    if (Math.random() < 0.6) dustPuff(V(g.x + rnd(-1.5, 1.5) * p, g.y + 0.1, g.z + rnd(-1.5, 1.5) * p), 1.1 * p, 1);
   });
   debris(V(g.x, g.y + 0.3, g.z), g.y, rockMat(C('#9b8058')), nq(16, 6), 0.15, p, [6, 10]);
   dust(g, 30);
   megaBoom(S, missed ? end : T.worldCenter(V()), { k: 1.6, kb: 0, tint: [2.6, 1.9, 1.1], flash: '#ffd9a8' });
   await wait(0.8);
   await tween(0.5, k => {
-    pil.scale.y = Math.max(0.01, PH * (1 - k)); pil.position.y = g.y + PH * (1 - k) / 2;
-    ring.forEach(r => { r.m.position.y = g.y + r.h * 0.5 - r.h * k; });
-    chasm.material.opacity = 0.95 * (1 - k); lava.material.opacity = 0.8 * (1 - k);
+    pil.position.y = g.y + PH * 0.3 - PH * 0.6 * k;
+    ring.forEach(r => { r.m.position.y = g.y + r.h * 0.4 - r.h * k; });
+    chasm.fade(0.8 * (1 - k)); lava.fade(0.85 * (1 - k));
+    if (Math.random() < 0.3) dustPuff(V(g.x + rnd(-1, 1) * p, g.y + 0.1, g.z + rnd(-1, 1) * p), 0.9 * p, 1);
   });
-  [pil, chasm, lava].forEach(kill); ring.forEach(r => kill(r.m));
+  kill(pil); chasm.kill(); lava.kill(); ring.forEach(r => kill(r.m));
 });
 
 // 10) BAY — Bão Thần Phong
+/** Vòi lốc mềm: các cụm khói/gió xoáy ốc (thay ống trụ sọc) — giữ cách gọi set(pos, k, H, op, dt) */
 function tornado(color, sc) {
-  const st = stripeTex();
-  const layers = [];
-  for (let i = 0; i < 4; i++) {
-    const geo = new THREE.CylinderGeometry(0.9 + i * 0.5, 0.35 + i * 0.4, 1.2, 16, 1, true);
-    layers.push(add(new THREE.Mesh(geo, addMat(i % 2 ? color : WHITE, st, 0.5)), 22));
-  }
+  const n = low() ? 12 : 22, cols = [color, WHITE, C('#e9f2ff')];
+  const w = [];
+  for (let i = 0; i < n; i++) { const m = spr(tex('smoke'), cols[i % 3], 0.01, { add: false, opacity: 0, rot: rnd(0, 6) }); m.renderOrder = 22; w.push({ m, h: i / n, a0: rnd(0, 6.28), sp: rnd(7, 11), sz: rnd(0.75, 1.1) }); }
   return {
-    layers,
-    set(pos, k, H, op, dt) {
-      layers.forEach((m, i) => {
-        m.scale.set(sc * k, H / 4, sc * k);
-        m.position.set(pos.x + Math.sin(Core.time * 3 + i) * 0.15, pos.y + (i + 0.5) * H / 4, pos.z + Math.cos(Core.time * 3 + i) * 0.15);
-        m.rotation.y += dt * (10 - i);
-        m.material.opacity = 0.5 * op;
+    set(pos, k, H, op) {
+      w.forEach(x => {
+        const r = sc * (0.35 + x.h * 1.1) * k, a = x.a0 + Core.time * x.sp;
+        x.m.position.set(pos.x + Math.cos(a) * r, pos.y + x.h * H, pos.z + Math.sin(a) * r);
+        x.m.scale.setScalar(sc * (0.6 + x.h * 0.9) * x.sz * Math.max(0.2, k)); x.m.material.rotation += 0.06;
+        x.m.material.opacity = 0.5 * op * k;
       });
-      st.offset.x += dt * 1.5;
     },
-    kill() { layers.forEach(kill); },
+    kill() { w.forEach(x => kill(x.m)); },
   };
 }
 const flyingMega = mega('Bão Thần Phong', async S => {
@@ -1024,6 +935,7 @@ const flyingMega = mega('Bão Thần Phong', async S => {
     await tween(0.18, k => { T.body.position.y = y0 * (1 - ease.in(k)); });
     T.body.position.y = 0;
   }
+  S.noLift = true;   // đã tự nhấc + quật địch
   megaBoom(S, missed ? end : T.worldCenter(V()), { k: 1.6, kb: 0.4, tint: [2.6, 2.8, 3.2] });
   dust(g, 30);
   for (let i = 0; i < nq(8, 4); i++) {
@@ -1073,8 +985,10 @@ const psychicMega = mega('Vũ Trụ Tâm Linh', async S => {
   });
   // tia nhìn xuống: nhiều màu xoắn
   const to = missed ? V(end.x, g.y, end.z) : T.worldCenter(V());
-  const beams = [0, 1, 2].map(i => add(new THREE.Mesh(tcyl(), addMat(hsl(i / 3), null, 0.8)), 23));
-  const core = add(new THREE.Mesh(tcyl(), addMat(WHITE, null, 1)), 24);
+  // tia mềm: lõi hồng tím + 3 dải đốm cầu vồng xoắn quanh (bỏ ống trụ)
+  const NB = low() ? 14 : 24;
+  const core = softBeam(NB, [c1, C('#d68cff')], [WHITE, C('#ffe6ff')], 0.9 * p, { bodyOp: 0.6, bodyAdd: true, coreK: 0.42 });
+  const beams = [0, 1, 2].map(i => blobChain(NB, TX.glow, hsl(i / 3, 1, 0.65), 0.32 * p, { opacity: 0.8 }));
   const d = V().subVectors(to, eyeP).normalize(); const { s: sd, u } = frame(d);
   tone({ type: 'sine', f0: 300, f1: 1200, dur: 0.9, vol: 0.06 });
   noise({ dur: 0.9, vol: 0.1, f0: 3000, f1: 1200, q: 1 });
@@ -1082,13 +996,11 @@ const psychicMega = mega('Vũ Trụ Tâm Linh', async S => {
   await tween(0.9, (k, dt) => {
     const grow = clamp01(k / 0.18), f = k > 0.8 ? (1 - k) / 0.2 : 1;
     const tip = V().lerpVectors(eyeP, to, grow);
-    beams.forEach((m, i) => {
-      const a = Core.time * 10 + i * 2.09, r = 0.2 * p;
-      const off = V().addScaledVector(sd, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r);
-      stretch(m, V().copy(eyeP).add(off), V().copy(tip).add(off), 0.16 * p * f);
-      m.material.color.copy(hsl(Core.time * 0.8 + i / 3));
+    beams.forEach((ch, i) => {
+      ch.place(0, 1, (t, j, o) => { const a = Core.time * 10 + i * 2.09 + t * 9, r = 0.45 * p; return o.lerpVectors(eyeP, tip, t).addScaledVector(sd, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r); }, () => f);
+      ch.list.forEach((sp, j) => sp.material.color.copy(hsl(Core.time * 0.8 + i / 3 + j * 0.02, 1, 0.65)));
     });
-    stretch(core, eyeP, tip, 0.12 * p * f);
+    core.set(eyeP, tip, 1, f, 0.08);
     rings.forEach((r, i) => { r.material.rotation += dt * (i + 1) * 2; });
     if (grow >= 1) {
       emit({ pos: to, count: 4, speed: [2, 5], colors: [c1, c2, WHITE], life: [0.3, 0.5], size: [0.35 * p, 0] });
@@ -1097,7 +1009,7 @@ const psychicMega = mega('Vũ Trụ Tâm Linh', async S => {
     }
   });
   if (!hitDone) megaBoom(S, to);
-  beams.forEach(kill); kill(core);
+  beams.forEach(ch => ch.kill()); core.kill();
   await tween(0.55, k => {
     eye.scale.y = 1.4 * p * (1 - ease.in(k)) + 0.001; eye.material.opacity = 1 - k; eyeG.material.opacity = 0.45 * (1 - k);
     rings.forEach(r => r.material.opacity = 0.4 * (1 - k));
@@ -1168,10 +1080,10 @@ const rockMega = mega('Thiên Thạch Khổng Lồ', async S => {
   screenFlash('#ff6a2a', 0.18, 1.2);
   const sky = V().copy(g).addScaledVector(dir, -3).addScaledVector(side, 2).add(V(0, 11, 0));
   const R = 1.4 * p;
-  const met = add(new THREE.Mesh(rockGeo(R), new THREE.MeshLambertMaterial({ color: C('#5a4636'), emissive: C('#ff5a1a'), emissiveIntensity: 0.35, flatShading: true })), 22);
+  const met = add(new THREE.Mesh(rockGeo(R), new THREE.MeshLambertMaterial({ color: C('#5a4636'), emissive: C('#ff5a1a'), emissiveIntensity: 0.35 })), 22);
   const fire = glow(sky, C('#ff7a1a'), R * 3.5), fire2 = glow(sky, C('#ffd36a'), R * 2.2);
-  const shadow = groundDisc(g, C('#000'), 0.1, { opacity: 0 });
-  const warn = groundDisc(g, C('#ff3a1a'), 0.1, { add: true, opacity: 0 });
+  const shadow = groundGlow(g, C('#000'), 0.1, 0, TX.glow, false);
+  const warn = groundGlow(g, C('#ff3a1a'), 0.1, 0);
   tone({ type: 'sawtooth', f0: 600, f1: 70, dur: 1.2, vol: 0.06 });
   noise({ dur: 1.2, vol: 0.14, f0: 400, f1: 1800, q: 0.5 });
   const prev = V().copy(sky);
@@ -1191,8 +1103,8 @@ const rockMega = mega('Thiên Thạch Khổng Lồ', async S => {
   [met, fire, fire2, shadow, warn].forEach(kill);
   megaBoom(S, end, { k: 1.7, kb: 0.8, tint: [3, 1.9, 1.2], ring: 7, flash: '#ffc88a' });
   // hố va chạm + vòng gai đá lan ra ngoài
-  const crater = groundDisc(g, C('#2a1c10'), 0.1, { opacity: 0.85 });
-  const glowC = groundDisc(g, C('#ff6a1a'), 0.1, { add: true, opacity: 0.7 });
+  const crater = groundGlow(g, C('#2a1c10'), 0.1, 0.75, TX.glow, false);
+  const glowC = groundGlow(g, C('#ff6a1a'), 0.1, 0.7);
   debris(V(g.x, g.y + 0.3, g.z), g.y, rockMat(C('#7a6b58')), nq(20, 8), 0.18, p, [6, 11]);
   dust(g, 40);
   const waves = [];
@@ -1200,18 +1112,18 @@ const rockMega = mega('Thiên Thạch Khổng Lồ', async S => {
     const n = nq(12, 6), rr = (2 + w * 1.4) * p;
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2 + w * 0.3;
-      const m = add(new THREE.Mesh(coneGeo(), rockMat(i % 2 ? C('#9c8d78') : C('#6f5a3c'))), 21);
+      const m = add(new THREE.Mesh(rockGeo(1), rockMat(i % 2 ? C('#9c8d78') : C('#6f5a3c'))), 21);
       m.position.set(g.x + Math.cos(a) * rr, g.y, g.z + Math.sin(a) * rr);
-      m.rotation.set(Math.sin(a) * 0.6, rnd(0, 6), -Math.cos(a) * 0.6);
-      waves.push({ m, d: w * 0.15, h: rnd(0.8, 1.4) * p * (1 - w * 0.25) });
+      m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
+      waves.push({ m, d: w * 0.15, h: rnd(0.35, 0.6) * p * (1 - w * 0.25) });
     }
   }
   await tween(0.5, k => {
-    crater.scale.setScalar(2.2 * p * ease.out(k)); glowC.scale.setScalar(1.6 * p * ease.out(k)); glowC.material.opacity = 0.7 * (1 - k * 0.6);
-    waves.forEach(w => { const e = ease.back(clamp01((k - w.d) / 0.4)); w.m.scale.set(0.35 * p, Math.max(0.01, w.h * e), 0.35 * p); w.m.position.y = g.y + w.h * e * 0.45; });
+    crater.scale.setScalar(5 * p * ease.out(k)); glowC.scale.setScalar(3.4 * p * ease.out(k)); glowC.material.opacity = 0.7 * (1 - k * 0.6);
+    waves.forEach(w => { const e = ease.back(clamp01((k - w.d) / 0.4)); w.m.scale.setScalar(Math.max(0.01, w.h * e)); w.m.position.y = g.y + w.h * e * 0.35; if (e > 0.3 && !w.puff) { w.puff = true; dustPuff(V().copy(w.m.position).setY(g.y + 0.1), 0.9 * p, 1); } });
   });
   await wait(0.6);
-  await tween(0.5, k => { waves.forEach(w => { w.m.position.y -= 0.03; }); crater.material.opacity = 0.85 * (1 - k); glowC.material.opacity = 0.3 * (1 - k); });
+  await tween(0.5, k => { waves.forEach(w => { w.m.position.y -= 0.02; }); crater.material.opacity = 0.75 * (1 - k); glowC.material.opacity = 0.3 * (1 - k); });
   waves.forEach(w => kill(w.m)); kill(crater); kill(glowC);
 });
 
@@ -1224,8 +1136,9 @@ const ghostMega = mega('Cổng U Linh', async S => {
   const gate = V().copy(A.group.position).addScaledVector(dir, -0.6).addScaledVector(side, 1.2 * ss);
   const gc = V(gate.x, gate.y + A.height + 1.6 * p, gate.z);
   const toCam = () => V().subVectors(Core.camera.position, gc).normalize();
-  const frameM = add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.09, 8, 40), addMat(c1, null, 0.95)), 23);
-  const frame2 = add(new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.04, 6, 40), addMat(C('#d9b3ff'), null, 0.8)), 23);
+  // viền cổng: vòng sáng mềm (bỏ ống hình xuyến)
+  const frameM = add(new THREE.Mesh(planeGeo(), addMat(c1, TX.ring, 0.95)), 23);
+  const frame2 = add(new THREE.Mesh(planeGeo(), addMat(C('#d9b3ff'), TX.glow, 0.35)), 22);
   const inside = add(new THREE.Mesh(new THREE.CircleGeometry(1, 40), plainMat(C('#12061f'), null, 0.95)), 22);
   const swirl = add(new THREE.Mesh(planeGeo(), addMat(c2, TX.sigil, 0.7)), 23);
   tone({ type: 'sine', f0: 140, f1: 70, dur: 0.7, vol: 0.07 });
@@ -1234,7 +1147,7 @@ const ghostMega = mega('Cổng U Linh', async S => {
   const place = (sc, dt) => {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), toCam());
     [frameM, frame2, inside, swirl].forEach(m => { m.position.copy(gc); m.quaternion.copy(q); });
-    frameM.scale.setScalar(GR * sc); frame2.scale.setScalar(GR * sc); inside.scale.setScalar(GR * 0.98 * sc);
+    frameM.scale.setScalar(GR * 2.3 * sc); frame2.scale.setScalar(GR * 3 * sc); inside.scale.setScalar(GR * 0.98 * sc);
     swirl.scale.setScalar(GR * 1.9 * sc); swirl.rotateZ(Core.time * 2);
     swirl.position.addScaledVector(toCam(), 0.02);
   };
@@ -1401,67 +1314,60 @@ const darkMega = mega('Đêm Vĩnh Hằng', async S => {
 const steelMega = mega('Pháo Đài Thép', async S => {
   const { A, T, p, c1, c2, dir, side, missed } = S;
   const end = aim(S);
-  const metal = keep(new THREE.MeshLambertMaterial({ color: C('#c9d3df'), emissive: C('#5c6b80'), emissiveIntensity: 0.45, flatShading: true }));
-  const dark = keep(new THREE.MeshLambertMaterial({ color: C('#5a6573'), emissive: C('#1f2733'), emissiveIntensity: 0.4, flatShading: true }));
-  // vị trí đại bác: sau lưng-chéo người đánh, nòng chĩa về địch (nhấc cao 1 chút)
-  const ss = screenSide(A.group.position, side, 1.3);
-  const base = V().copy(A.group.position).addScaledVector(dir, -0.9).addScaledVector(side, 1.3 * ss);
-  const muzzleDist = 2.6 * p;
-  const aimDir = V().subVectors(end, V(base.x, base.y + 1.2 * p, base.z)).normalize();
-  const pivot = V(base.x, base.y + 1.2 * p, base.z);
-  const parts = [];
-  const mkPart = (geo, mat, localPos, rotFn) => { const m = add(new THREE.Mesh(geo, mat), 21); parts.push({ m, local: localPos, rotFn, from: V(base.x + rnd(-4, 4), base.y + rnd(3, 6), base.z + rnd(-4, 4)), spin: V(rnd(-6, 6), rnd(-6, 6), rnd(-6, 6)) }); return m; };
-  const q = new THREE.Quaternion().setFromUnitVectors(UP, aimDir);
-  // nòng (2 đoạn), vành, bệ, 2 bánh
-  mkPart(new THREE.CylinderGeometry(0.32 * p, 0.42 * p, 2.2 * p, 12), metal, V().copy(aimDir).multiplyScalar(1.0 * p), m => m.quaternion.copy(q));
-  mkPart(new THREE.CylinderGeometry(0.46 * p, 0.46 * p, 0.3 * p, 12), dark, V().copy(aimDir).multiplyScalar(2.1 * p), m => m.quaternion.copy(q));
-  mkPart(new THREE.CylinderGeometry(0.5 * p, 0.5 * p, 0.25 * p, 12), dark, V().copy(aimDir).multiplyScalar(0.2 * p), m => m.quaternion.copy(q));
-  mkPart(new THREE.BoxGeometry(1.3 * p, 0.5 * p, 1.1 * p), dark, V(0, -0.9 * p, 0), m => m.rotation.set(0, Math.atan2(aimDir.x, aimDir.z), 0));
-  [-1, 1].forEach(s => mkPart(new THREE.CylinderGeometry(0.42 * p, 0.42 * p, 0.18 * p, 14), metal, V().copy(side).multiplyScalar(s * 0.75 * p).add(V(0, -0.85 * p, 0)), m => m.rotation.set(0, Math.atan2(side.x, side.z), Math.PI / 2)));
-  // các mảnh bay tới ráp lại, mỗi mảnh 1 tiếng "cạch"
-  await tween(0.75, (k, dt) => parts.forEach((pt, i) => {
-    const lk = clamp01((k - i * 0.07) / 0.45), e = ease.out(lk);
-    const target = V().copy(pivot).add(pt.local);
-    pt.m.position.lerpVectors(pt.from, target, e);
-    if (lk < 1) { pt.m.rotation.x += pt.spin.x * dt; pt.m.rotation.y += pt.spin.y * dt; }
-    else if (!pt.locked) { pt.locked = true; pt.rotFn(pt.m); tone({ type: 'square', f0: rnd(900, 1300), f1: 500, dur: 0.06, vol: 0.05 }); emit({ pos: target, count: 6, speed: [1, 3], colors: [WHITE, C('#ffe9a0')], life: [0.15, 0.3], size: [0.12 * p, 0], gravity: 8 }); }
-  }));
-  parts.forEach(pt => { pt.m.position.copy(pivot).add(pt.local); pt.rotFn(pt.m); });
-  // nạp đạn: ánh sáng tụ ở miệng nòng
-  const muzzle = V().copy(pivot).addScaledVector(aimDir, muzzleDist);
-  const ch = glow(muzzle, WHITE, 0.1), ch2 = glow(muzzle, c1, 0.1);
+  const SILVER = [C('#e8eef6'), C('#b9c6d6'), c1];
+  // gồng: ánh kim tụ quanh người, lấp lánh
   tone({ type: 'triangle', f0: 300, f1: 1800, dur: 0.55, vol: 0.05 });
-  await tween(0.55, k => {
-    ch.scale.setScalar(1.4 * p * ease.out(k) * (1 + Math.sin(Core.time * 40) * 0.1)); ch2.scale.setScalar(2.4 * p * ease.out(k));
-    emit({ pos: muzzle, count: 3, colors: [WHITE, c1, C('#dfe7f2')], life: [0.3, 0.3], size: [0.2 * p, 0.05], spread: 1.6, toward: muzzle });
-    metal.emissiveIntensity = 0.45 + k * 0.6;
+  await tween(0.5, k => {
+    const c = A.worldCenter(V()), a = Core.time * 14;
+    SOFT.softEmit({ pos: V(c.x + Math.cos(a) * 1.2, c.y + rnd(-0.5, 0.5), c.z + Math.sin(a) * 1.2), count: 1, colors: SILVER, life: [0.25, 0.3], size: [0.5 * p, 0.2 * p], toward: c, hot: 0.4 });
+    if (Math.random() < 0.3) glint(V(c.x + rnd(-1, 1), c.y + rnd(-0.6, 0.8), c.z + rnd(-1, 1)), WHITE, 0.45 * p, 0.3);
+    A.squash.set(1 + 0.15 * k, 1 - 0.1 * k);
   });
-  kill(ch); kill(ch2);
-  // BẮN: giật lùi, khói miệng nòng, vòng xung kích
-  const shell = add(new THREE.Mesh(sphGeo(), metal), 22);
-  const shellG = glow(muzzle, WHITE, 1.4 * p);
-  shell.scale.setScalar(0.38 * p);
-  ringFire(muzzle, aimDir, c1, p);
-  screenFlash('#ffffff', 0.35, 0.2);
-  noise({ dur: 0.5, vol: 0.25, f0: 900, f1: 80, q: 0.4 });
-  tone({ type: 'square', f0: 90, f1: 30, dur: 0.4, vol: 0.1 });
-  shake(0.35, 0.3);
-  parts.forEach(pt => pt.m.position.addScaledVector(aimDir, -0.35 * p));
-  const prev = muzzle.clone();
-  await tween(0.32, k => {
-    const pos = V().lerpVectors(muzzle, end, k);
-    shell.position.copy(pos); shellG.position.copy(pos);
-    speedLines(prev, pos, C('#dfe7f2'), p * 1.3, 3); prev.copy(pos);
-    emit({ pos, count: 3, speed: [0.2, 0.5], colors: [C('#9aa6b5'), C('#d5dde8')], life: [0.4, 0.7], size: [0.4 * p, 0.9 * p] });
+  // mũi khoan mềm: 3 dải đốm bạc xoắn ốc thu nhỏ về mũi, quay tít quanh người đánh
+  const { s: sd, u } = frame(dir);
+  const NB = low() ? 12 : 20;
+  const drill = [0, 1, 2].map(i => blobChain(NB, TX.glow, SILVER, 0.42 * p, { add: false, opacity: 0.8 }));
+  const tipG = spr(TX.glow, C('#f4f8ff'), 0.01, { opacity: 0.6 });
+  const Ld = 2.2 * p, Rd = Math.max(0.9, A.width * 0.75);
+  const placeDrill = (c, f) => drill.forEach((ch, i) => ch.place(0, 1, (t, j, o) => {
+    const a = Core.time * 22 + i * 2.09 + t * 7, r = Rd * (1 - t * 0.85);
+    return o.copy(c).addScaledVector(dir, (t - 0.25) * Ld).addScaledVector(sd, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r);
+  }, t => f * (1 - t * 0.5)));
+  const reach = V().subVectors(T.group.position, A.group.position); reach.y = 0;
+  const L = Math.max(0.5, reach.length() - T.width * 0.5 - 0.6);
+  Sfx.whoosh(p * 1.6, 0.4);
+  noise({ dur: 1.2, vol: 0.12, f0: 1800, f1: 3500, q: 1.2 });
+  const start = A.body.position.clone();
+  await tween(0.4, k => {
+    A.body.position.copy(start).addScaledVector(dir, ease.in(k) * L);
+    if (missed) A.body.position.addScaledVector(side, 1 * k);
+    const c = A.worldCenter(V());
+    placeDrill(c, ease.out(clamp01(k * 3)));
+    tipG.position.copy(c).addScaledVector(dir, Ld * 0.75); tipG.scale.setScalar(1.4 * p);
+    SOFT.softEmit({ pos: c, count: 1, dir: V().copy(dir).negate(), cone: 0.4, speed: [2, 4], colors: SILVER, life: [0.3, 0.5], size: [0.6 * p, 1.2 * p], drag: 3, hot: 0.3, peak: 0.6 });
   });
-  kill(shell); kill(shellG);
-  megaBoom(S, end, { k: 1.7, kb: 1.1, tint: [3, 3, 3.4], flash: '#ffffff' });
+  // khoan vào địch: tia lửa kim loại toé, trúng nhiều lần
+  let chipT = 0;
+  await tween(0.55, (k, dt) => {
+    const c = A.worldCenter(V());
+    placeDrill(c, 1);
+    const tip = V().copy(c).addScaledVector(dir, Ld * 0.75);
+    tipG.position.copy(tip); tipG.scale.setScalar(1.4 * p * (1 + Math.sin(Core.time * 40) * 0.1));
+    emit({ pos: tip, count: 4, speed: [3, 7], dir: V().copy(dir).negate().add(UP).normalize(), cone: 0.9, colors: [WHITE, C('#ffe9a0'), C('#ffcf6a')], life: [0.15, 0.35], size: [0.1 * p, 0], gravity: 10 });
+    if (Math.random() < 0.3) glint(tip, WHITE, 0.6 * p, 0.2);
+    if (!missed && (chipT += dt) > 0.16) { chipT = 0; chip(S, end, 0.25); tone({ type: 'square', f0: rnd(900, 1300), f1: 500, dur: 0.05, vol: 0.04 }); }
+    if (Math.random() < 0.4) shake(0.08, 0.06);
+  });
+  megaBoom(S, missed ? end : T.worldCenter(V()), { k: 1.7, tint: [3, 3, 3.4], flash: '#eef4ff' });
   emit({ pos: end, count: 40, speed: [4, 9], colors: [WHITE, C('#ffe9a0'), c1], life: [0.3, 0.6], size: [0.18 * p, 0], gravity: 10 });
-  await wait(0.45);
-  // đại bác tan thành hạt bạc
-  parts.forEach(pt => emit({ pos: pt.m.position, count: 8, speed: [0.5, 2], colors: [WHITE, C('#c9d3df'), c1], life: [0.4, 0.8], size: [0.2 * p, 0] }));
-  await tween(0.4, k => parts.forEach(pt => pt.m.scale.setScalar(Math.max(0.01, 1 - ease.in(k)))));
-  parts.forEach(pt => kill(pt.m)); metal.dispose(); dark.dispose();
+  for (let i = 0; i < nq(8, 4); i++) glint(V(end.x + rnd(-1.2, 1.2), end.y + rnd(-0.8, 1), end.z + rnd(-1.2, 1.2)), WHITE, 0.6 * p, 0.35, i * 40);
+  // mũi khoan tan thành hạt bạc, quay về
+  await tween(0.35, k => { drill.forEach(ch => ch.fade(0.8 * (1 - k))); tipG.material.opacity = 0.6 * (1 - k); });
+  drill.forEach(ch => ch.kill()); kill(tipG);
+  const from = A.body.position.clone();
+  await tween(0.5, k => { A.body.position.lerpVectors(from, V(0, 0, 0), ease.inOut(k)); A.body.position.y = Math.sin(k * Math.PI) * 1.2; });
+  A.body.position.set(0, 0, 0); A.squash.set(1.2, 0.85);
+  dustPuff(V().copy(A.group.position).setY(A.group.position.y + 0.1), 1 * p, 2);
 });
 /** Khói + vòng sáng miệng nòng */
 function ringFire(at, d, color, p) {
@@ -1480,30 +1386,34 @@ const fairyMega = mega('Phép Màu Thiên Thần', async S => {
   const { A, T, p, c1, c2, missed } = S;
   const end = aim(S), g = groundAt(S, end);
   // đôi cánh mở ra sau lưng + vầng hào quang trên đầu
-  const wings = [-1, 1].map(s => ({ s, w: spr(mt('wing'), s < 0 ? C('#ffe3f2') : WHITE, 0.01, { opacity: 0.95 }) }));
-  const halo = add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 36), addMat(C('#fff0a0'), null, 0.95)), 23);
+  // đôi cánh ánh sáng: mỗi bên 6 đốm sáng mềm xếp thành vòng cung (bỏ hình cánh vẽ góc cạnh)
+  const WCOL = [C('#fff4fa'), C('#ffd6ec'), c1];
+  const wings = [-1, 1].map(s => ({ s, parts: Array.from({ length: low() ? 4 : 6 }, (_, i) => spr(TX.glow, WCOL[i % 3], 0.01, { opacity: 0.55 })) }));
+  const placeWings = (c, e, flap) => {
+    const right = V().setFromMatrixColumn(Core.camera.matrixWorld, 0), back = V().subVectors(c, Core.camera.position).normalize();
+    wings.forEach(({ s, parts }) => parts.forEach((m, i) => {
+      const t = (i + 1) / parts.length, a = (0.25 + t * 1.1) + flap * s * 0.15;
+      m.position.copy(c).addScaledVector(right, s * (0.4 * A.width + Math.cos(a) * 1.6 * p * t) * e).add(V(0, Math.sin(a) * 1.3 * p * t * e + 0.2, 0)).addScaledVector(back, 0.3);
+      m.scale.setScalar((1.3 - t * 0.5) * p * e);
+    }));
+  };
+  const wingFade = op => wings.forEach(({ parts }) => parts.forEach(m => { m.material.opacity = op; }));
+  const halo = add(new THREE.Mesh(planeGeo(), addMat(C('#fff0a0'), TX.ring, 0.95)), 23);   // vầng hào quang mềm
   halo.rotation.x = -Math.PI / 2;
   [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone({ type: 'sine', f0: f, f1: f, dur: 0.6, vol: 0.035, delay: i * 0.09 }));
   const wingPos = () => { const c = A.worldCenter(V()); return c; };
   await tween(0.6, k => {
     const e = ease.back(k), c = wingPos();
     const sc = worldToScreen(c);
-    wings.forEach(({ s, w }) => {
-      // đặt cánh lệch sang 2 bên theo trục ngang màn hình
-      const right = V().setFromMatrixColumn(Core.camera.matrixWorld, 0);
-      w.position.copy(c).addScaledVector(right, s * 0.9 * A.width * e).add(V(0, 0.2, 0)).addScaledVector(V().subVectors(c, Core.camera.position).normalize(), 0.3);
-      w.scale.set(-s * 2.4 * p * e, 2.4 * p * e, 1);
-      w.material.rotation = -s * (0.4 - 0.4 * e) + Math.sin(Core.time * 6) * 0.05 * s;
-    });
+    placeWings(c, e, Math.sin(Core.time * 6));
     halo.position.set(A.group.position.x, A.group.position.y + A.height * 1.2 + 0.4, A.group.position.z);
-    halo.scale.setScalar(0.55 * p * e);
+    halo.scale.setScalar(1.3 * p * e);
     emit({ pos: c, count: 2, speed: [0.5, 1.2], colors: [WHITE, c1, C('#fff0a0')], life: [0.5, 0.8], size: [0.25 * p, 0], spread: 0.8 });
   });
   // cột sáng thiêng từ trời rọi xuống địch + mưa sao
   const top = V(g.x, g.y + 12, g.z);
-  const col = add(new THREE.Mesh(tcyl(), addMat(C('#fff6d8'), stripeTex(), 0.5)), 22);
-  const colIn = add(new THREE.Mesh(tcyl(), addMat(WHITE, null, 0.8)), 23);
-  const pool = groundDisc(g, C('#fff0b0'), 0.1, { add: true, opacity: 0.6 });
+  const col = softBeam(nq(26, 14), [C('#fff6d8'), C('#ffd6ec')], [WHITE, C('#fffbe8')], 2 * p, { bodyOp: 0.35, bodyAdd: true, coreK: 0.35, coreOp: 0.6 });
+  const pool = groundGlow(g, C('#fff0b0'), 0.1, 0.6);
   tone({ type: 'sine', f0: 880, f1: 1760, dur: 1.2, vol: 0.05 });
   tone({ type: 'sine', f0: 440, f1: 880, dur: 1.2, vol: 0.04 });
   let chipT = 0, hitDone = false;
@@ -1511,11 +1421,9 @@ const fairyMega = mega('Phép Màu Thiên Thần', async S => {
   await tween(1.2, (k, dt) => {
     const grow = clamp01(k / 0.25), f = k > 0.85 ? (1 - k) / 0.15 : 1;
     const bottom = V().lerpVectors(top, V(g.x, g.y, g.z), grow);
-    stretch(col, top, bottom, 1.1 * p * f * (1 + Math.sin(Core.time * 9) * 0.04));
-    stretch(colIn, top, bottom, 0.4 * p * f);
-    stripeTex().offset.y += dt * 1.2;
-    pool.scale.setScalar(1.8 * p * grow); pool.material.opacity = 0.6 * f;
-    wings.forEach(({ s, w }) => { w.material.rotation = Math.sin(Core.time * 5) * 0.1 * s; });
+    col.set(top, bottom, 1, f * (1 + Math.sin(Core.time * 9) * 0.04), 0.04);
+    pool.scale.setScalar(4 * p * grow); pool.material.opacity = 0.6 * f;
+    placeWings(A.worldCenter(V()), 1, Math.sin(Core.time * 5));
     if (grow >= 1) emit({ pos: V(g.x + rnd(-0.9, 0.9), g.y + rnd(0, 3), g.z + rnd(-0.9, 0.9)), count: 2, speed: [0.3, 0.8], dir: UP, colors: [WHITE, c1, C('#fff0a0')], life: [0.5, 0.8], size: [0.25 * p, 0] });
     // mưa sao khắp sân
     if (Math.random() < (low() ? 0.3 : 0.7)) {
@@ -1529,15 +1437,15 @@ const fairyMega = mega('Phép Màu Thiên Thần', async S => {
     if (!hitDone && k > 0.7) { hitDone = true; megaBoom(S, end, { k: 1.6, kb: 0.4, tint: [3, 2.2, 2.8], flash: '#fff3fb' }); }
   });
   if (!hitDone) megaBoom(S, end);
-  kill(col); kill(colIn);
+  col.kill();
   // sao và tim bung ra
   for (let i = 0; i < 14; i++) {
     const a = i / 14 * Math.PI * 2;
     const st = i % 3 === 0 ? spr(tex('heart'), C('#ff5aa8'), 0.5 * p, { add: false }) : spr(tex('star'), RAINBOW[i % 6], 0.55 * p);
     tween(0.7, k => { st.position.set(end.x + Math.cos(a) * ease.out(k) * 2.6 * p, end.y + Math.sin(k * Math.PI) * 1 + Math.sin(a) * ease.out(k) * 0.8, end.z + Math.sin(a) * ease.out(k) * 1.4 * p); st.material.opacity = 1 - k; st.material.rotation = k * 4; }).then(() => kill(st));
   }
-  await tween(0.5, k => { wings.forEach(({ w }) => w.material.opacity = 0.95 * (1 - k)); halo.material.opacity = 0.95 * (1 - k); pool.material.opacity = 0.6 * (1 - k); });
-  wings.forEach(({ w }) => kill(w)); kill(halo); kill(pool);
+  await tween(0.5, k => { wingFade(0.55 * (1 - k)); halo.material.opacity = 0.95 * (1 - k); pool.material.opacity = 0.6 * (1 - k); });
+  wings.forEach(({ parts }) => parts.forEach(kill)); kill(halo); kill(pool);
 });
 
 // ───────────────────────── Đăng ký ─────────────────────────

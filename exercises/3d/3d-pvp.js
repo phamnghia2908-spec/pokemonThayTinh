@@ -14,11 +14,10 @@
  */
 import { THREE, Core, setFocusRect, isPortrait, worldToScreen } from './3d-core.js';
 import { PkmSprite } from './3d-sprites.js';
-import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
+import { playSkill, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { rewardMult, addReward } from './3d-battle.js';
-import { TIER_RULES, TIER_ORDER } from './3d-data-skills.js';
-const MED_CD = TIER_RULES.medium.cooldown ?? 2, HEAVY_N = TIER_RULES.heavy.streak ?? 3, MEGA_N = TIER_RULES.mega.streak ?? 5, MEGA_MAX = TIER_RULES.mega.perBattle ?? 1;
+import { TIER_ORDER } from './3d-data-skills.js';   // luật hồi chiêu: xem TIER_RULES (server kiểm tra lại)
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -45,7 +44,7 @@ export class PvpBattle {
     this.oppId = this.match.opponentId;
     this.oppName = this.match.opponentName || 'Đối thủ';
     this.correct = 0; this.wrong = 0; this.total = 0;
-    this.sk = { streak: 0, cd: {}, megaUsed: 0 };      // chuỗi đúng / hồi chiêu — server gửi về sau mỗi lượt (round:result.sk)
+    this.sk = { cd: {} };      // hồi chiêu — server gửi về sau mỗi lượt (round:result.sk)
     this.ended = false; this.answered = -1; this.anim = Promise.resolve();
     this.offs = [];
   }
@@ -269,20 +268,16 @@ export class PvpBattle {
   }
   // Chiêu riêng đủ 4 hạng (nhẹ/vừa/nặng/mega) — cùng luật với đánh quái; SERVER kiểm tra lại luật + nhân sát thương
   pool() {
-    const own = [...(this.mySkills || [])].sort((a, b) => (TIER_ORDER[a.tier] ?? 0) - (TIER_ORDER[b.tier] ?? 0));
+    const own = [...(this.mySkills || [])].sort((a, b) => (TIER_ORDER[b.tier] ?? 0) - (TIER_ORDER[a.tier] ?? 0));
     const ids = SKILL_LIST.map(k => k.id).filter(id => id !== this._lastShared);
     const sh = SKILL_LIST.find(k => k.id === ids[Math.floor(Math.random() * ids.length)]) || SKILL_LIST[0];
     this._lastShared = sh.id;
-    return [...own, { ...sh, short: 'Chiêu chung · ' + sh.short }];
+    return [...own, { ...sh, short: 'Tự do · ' + sh.short }];
   }
-  /** Lý do khoá chiêu ở lượt NÀY (đã trả lời đúng → chuỗi +1; hồi chiêu đã trừ 1 cho lượt này) */
+  /** Lý do khoá chiêu ở lượt NÀY (hồi chiêu đã trừ 1 cho lượt này) — mega 4 · nặng 3 · vừa 2 · nhẹ/tự do 1 lượt */
   lockReason(k) {
-    const st = this.sk || {}, streak = (st.streak || 0) + 1, cd = Math.max(0, ((st.cd || {})[k.id] || 0) - 1);
-    if (k.tier === 'medium' && cd > 0) return `Hồi chiêu ${cd} lượt`;
-    if (k.tier === 'heavy' && streak < HEAVY_N) return `Cần ${HEAVY_N} lượt đánh đúng liên tiếp (${streak}/${HEAVY_N})`;
-    if (k.tier === 'mega' && (st.megaUsed || 0) >= MEGA_MAX) return 'Đã dùng trong trận này';
-    if (k.tier === 'mega' && streak < MEGA_N) return `Cần ${MEGA_N} lượt đánh đúng liên tiếp (${streak}/${MEGA_N})`;
-    return '';
+    const cd = Math.max(0, (((this.sk || {}).cd || {})[k.id] || 0) - 1);
+    return cd > 0 ? `Hồi chiêu ${cd} lượt` : '';
   }
   pickSkill() {
     const pool = this.pool();
@@ -319,7 +314,7 @@ export class PvpBattle {
       ? (!rr.submitted ? '⌛ Hết giờ — mất lượt!' : hit ? (rr.guarded ? 'Bạn ra đòn! (bị đỡ ½)' : 'Bạn ra đòn!') : 'Bạn trả lời sai — đánh hụt!')
       : (hit ? (rr.guarded ? `${this.oppName} ra đòn — khiên đỡ ½!` : `${this.oppName} ra đòn!`) : `${this.oppName} đánh hụt!`);
     const run = async () => {
-      this.banner(hit ? SKILL_NAMES[skill] : 'ĐÁNH HỤT', msg, '#' + typeColors(type)[0].getHexString());
+      this.banner(hit ? SKILL_NAMES[skill] : 'ĐÁNH HỤT', hit && SKILL_VI[skill] ? `${SKILL_VI[skill]} · ${msg}` : msg, '#' + typeColors(type)[0].getHexString());
       await wait(0.25);
       await playSkill(skill, {
         attacker: atk, target: tgt, type, missed: !hit, power: meAtk ? this.mePower : 1,

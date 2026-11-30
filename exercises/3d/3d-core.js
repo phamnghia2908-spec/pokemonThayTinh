@@ -21,7 +21,14 @@ export const Core = {
     lookY: 0, lookYGoal: 0,             // nhìn cao hơn mặt đất (góc thấp: nhìn ngang tầm Pokémon)
     NORMAL: 22, HIGH: 36, BATTLE: 13,
     followK: 5,
+    // Góc người chơi tự chỉnh (bàn điều khiển camera 3d-campad.js), cộng THÊM lên góc của game:
+    // yaw: xoay thêm (rad) · pitch: nâng/hạ thêm (rad) · zoom: nhân khoảng cách
+    user: { yaw: 0, pitch: 0, zoom: 1 },
+    _u: { yaw: 0, pitch: 0, zoom: 1 },    // bản làm mượt
+    viewYaw: Math.PI / 4,                 // hướng nhìn thật (đã cộng phần tự chỉnh)
+    maxDist: 60,                          // giới hạn xa theo mức đồ hoạ
   },
+  groundH: null,                          // hàm độ cao mặt đất (x,z) → camera không chui xuống đất
   // Vùng màn hình (px CSS) mà tâm cảnh nên rơi vào — mặc định cả màn hình
   focusRect: null,
   _viewOff: { x: 0, y: 0 },
@@ -58,6 +65,8 @@ export function initCore(canvas) {
 
   const clock = new THREE.Clock();
   const loop = () => {
+    // hết giờ chơi (3d-playtime.js) → dừng cập nhật + vẽ
+    if (window.__t3dFrozen) { clock.getDelta(); requestAnimationFrame(loop); return; }
     const dt = Math.min(clock.getDelta(), 0.1);
     Core.time += dt;
     // mỗi phần cập nhật chạy riêng: 1 chỗ lỗi không được làm đứng cả game (hiệu ứng, di chuyển…)
@@ -124,7 +133,7 @@ export function shake(amp = 0.25, dur = 0.3) {
 
 /** Vector đi ra xa camera / sang phải màn hình, trên mặt đất */
 export function camGroundAxes() {
-  const y = Core.CAM.yaw;
+  const y = Core.CAM.viewYaw;
   return {
     fwd: new THREE.Vector3(-Math.sin(y), 0, -Math.cos(y)),
     right: new THREE.Vector3(Math.cos(y), 0, -Math.sin(y)),
@@ -148,6 +157,15 @@ function updateCamera(dt) {
   C.pitch += (C.pitchGoal - C.pitch) * k;
   C.dist += (C.distGoal - C.dist) * k;
   C.lookY += (C.lookYGoal - C.lookY) * k;
+  // phần tự chỉnh của người chơi (mượt)
+  const U = C.user, u = C._u, ku = 1 - Math.exp(-dt * 10);
+  u.yaw += (U.yaw - u.yaw) * ku; u.pitch += (U.pitch - u.pitch) * ku; u.zoom += (U.zoom - u.zoom) * ku;
+  const yaw = C.yaw + u.yaw;
+  C.viewYaw = yaw;
+  const pitch = THREE.MathUtils.clamp(C.pitch + u.pitch, THREE.MathUtils.degToRad(6), THREE.MathUtils.degToRad(80));
+  // hạ thấp góc thì nhìn ngang ngực nhân vật (như game 3D thật), không chúi xuống đất
+  const lowK = u.pitch < 0 ? THREE.MathUtils.clamp((THREE.MathUtils.degToRad(24) - pitch) / THREE.MathUtils.degToRad(16), 0, 1) : 0;
+  const lookY = Math.max(C.lookY, 1.0 * lowK);
 
   const s = Core._shake;
   let sx = 0, sy = 0;
@@ -160,15 +178,17 @@ function updateCamera(dt) {
   const aspect = Core.W / Core.H;
   const af = (!Core.focusRect && aspect < 1) ? Math.pow(Math.min(2.2, 1 / aspect), 0.75) : 1;
   Core.aspectFactor = af;
-  const dist = C.dist * af;
-  const cp = Math.cos(C.pitch), sp = Math.sin(C.pitch);
+  const dist = THREE.MathUtils.clamp(C.dist * u.zoom, 4, Math.max(C.dist, C.maxDist)) * af;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const cam = Core.camera;
   cam.position.set(
-    C.target.x + Math.sin(C.yaw) * cp * dist + sx,
-    C.target.y + C.lookY + sp * dist + sy,
-    C.target.z + Math.cos(C.yaw) * cp * dist
+    C.target.x + Math.sin(yaw) * cp * dist + sx,
+    C.target.y + lookY + sp * dist + sy,
+    C.target.z + Math.cos(yaw) * cp * dist
   );
-  cam.lookAt(C.target.x + sx * 0.5, C.target.y + C.lookY, C.target.z);
+  // không cho camera chui xuống đất / vào trong đồi
+  if (Core.groundH) { const gy = Core.groundH(cam.position.x, cam.position.z) + 0.8; if (cam.position.y < gy) cam.position.y = gy; }
+  cam.lookAt(C.target.x + sx * 0.5, C.target.y + lookY, C.target.z);
 
   // Dời tâm khung hình về focusRect (VD: nửa trên khi quiz chiếm nửa dưới)
   const W = Core.W, H = Core.H;

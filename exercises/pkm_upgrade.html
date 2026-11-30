@@ -196,6 +196,19 @@
 
         .back-link:hover { color: white; }
 
+        /* Tiến hoá */
+        .evo-box { margin-top: 14px; background: #232334; border-radius: 14px; padding: 12px; text-align: left; font-size: .9rem; }
+        .evo-box .evo-h { font-weight: bold; color: #c9b6ff; margin-bottom: 8px; }
+        .evo-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+        .evo-opt { flex: 1 1 120px; background: #2e2e44; border: 2px solid #44446a; border-radius: 12px; padding: 8px; color: #fff; cursor: pointer; text-align: center; font: inherit; }
+        .evo-opt img { width: 64px; height: 64px; image-rendering: pixelated; display: block; margin: 0 auto; }
+        .evo-opt small { display: block; color: #aaa; margin-top: 2px; }
+        .evo-opt.ready { border-color: #2ecc71; box-shadow: 0 0 12px rgba(46,204,113,.35); }
+        .evo-opt:disabled { opacity: .55; cursor: not-allowed; }
+        .btn-stone { margin-top: 10px; width: 100%; padding: 10px; border-radius: 30px; border: none; font-weight: bold; color: #fff; cursor: pointer;
+            background: linear-gradient(135deg, #8e44ad, #b06ad9); }
+        .btn-stone:disabled { background: #444; color: #888; cursor: not-allowed; }
+
         /* Animation */
         .evo-flash {
             animation: flash 0.5s ease-out;
@@ -314,8 +327,10 @@
             <h2 style="margin:0">Evolution Center</h2>
         </div>
 
-        <div class="exp-badge">
-            ✨ EXP: <span id="global-exp-display">0</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+            <div class="exp-badge">✨ EXP: <span id="global-exp-display">0</span></div>
+            <div class="exp-badge" style="background:#2b2140;">💎 Đá: <span id="stone-display">0</span></div>
+            <div class="exp-badge" style="background:#3a2f12;">🪙 DV: <span id="dv-display">0</span></div>
         </div>
     </div>
 
@@ -342,29 +357,31 @@
                     <div class="stat-card">
                         <label>MÁU (HP)</label>
                         <span class="val" id="stat-hp">0</span>
-                        <span class="next-val" id="next-hp">+5%</span>
+                        <span class="next-val" id="next-hp">+0</span>
                     </div>
                     <div class="stat-card">
                         <label>CÔNG (ATK)</label>
                         <span class="val" id="stat-atk">0</span>
-                        <span class="next-val" id="next-atk">+5%</span>
+                        <span class="next-val" id="next-atk">+0</span>
                     </div>
                     <div class="stat-card">
                         <label>THỦ (DEF)</label>
                         <span class="val" id="stat-def">0</span>
-                        <span class="next-val" id="next-def">+5%</span>
+                        <span class="next-val" id="next-def">+0</span>
                     </div>
                     <div class="stat-card" style="border-bottom-color: #a29bfe;">
                         <label>KỸ NĂNG (sATK)</label>
                         <span class="val" id="stat-satk">0</span>
-                        <span class="next-val" id="next-satk">+5%</span>
+                        <span class="next-val" id="next-satk">+0</span>
                     </div>
                 </div>
 
                 <div class="controls">
-                    <button id="upgrade-btn" class="btn-upgrade">
-                        NÂNG CẤP (20 EXP)
-                    </button>
+                    <div style="display:flex; gap:10px;">
+                        <button id="upgrade-btn" class="btn-upgrade">NÂNG 1 CẤP</button>
+                        <button id="upgrade5-btn" class="btn-upgrade" style="width:46%; background:linear-gradient(135deg,#2980b9,#3498db);">+5 CẤP</button>
+                    </div>
+                    <div id="evo-box" class="evo-box"></div>
                     <p id="evo-notice" style="color: var(--secondary); font-size: 0.9rem; margin-top: 15px; font-weight: bold; min-height: 20px;"></p>
                     <a href="pkm.html" class="back-link">Quay lại bản đồ</a>
                 </div>
@@ -372,7 +389,10 @@
         </div>
     </div>
 
-    <script src="pkm_upgrade.js"></script>
+    <script src="pkm_evolution_data.js?v=20261128a1"></script>
+    <script src="pkm_level_rules.js?v=20261128a1"></script>
+    <script type="module" src="pkm_sync_progress.js?v=20261128a1"></script>
+    <script src="pkm_upgrade.js?v=20261128a1"></script>
     
 </body>
 </html>

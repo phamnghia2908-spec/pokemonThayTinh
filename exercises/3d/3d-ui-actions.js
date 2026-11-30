@@ -27,12 +27,13 @@ function pickVoice() {
 }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) { /* máy không có giọng đọc */ }
 /** Đọc to tiếng Anh — theo nút "Giọng đọc" riêng, KHÔNG phụ thuộc âm thanh game */
-export function speakEn(text) {
+export function speakEn(text, o = {}) {
   if (!Speech.on()) return;
   try {
-    speechSynthesis.cancel();
+    if (!o.queue) speechSynthesis.cancel();
+    else if (speechSynthesis.pending) return;        // đã có 1 câu đang chờ → bỏ bớt, tránh dồn hàng dài
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.1; u.volume = Speech.vol(); if (voice) u.voice = voice;
+    u.lang = 'en-US'; u.rate = o.rate || 0.9; u.pitch = 1.1; u.volume = Speech.vol(); if (voice) u.voice = voice;
     speechSynthesis.speak(u);
   } catch (e) { /* bỏ qua */ }
 }

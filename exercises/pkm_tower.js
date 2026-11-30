@@ -125,7 +125,7 @@ window.TowerGame = {
         const hp = baseStats?.hp || 20, atk = baseStats?.atk || 20,
               def = baseStats?.def || 15, sAtk = baseStats?.sAtk || 20;
         const baseCP = (hp * 15) + (def * 17.6) + (atk * 20) + (sAtk * 28.8);
-        return Math.floor(baseCP * (1 + (lv - 1) * 0.1));
+        return Math.floor(baseCP * (1 + (lv - 1) * 0.006));   // +0,6%/cấp — hệ cấp 1–100 (pkm_level_rules.js)
     },
 
     cpToDamageMultiplier(cp) {

@@ -28,6 +28,10 @@ const SAVE_KEYS = [
     'result_battle', 'pkm_skill_scores', 'pkm_garden_state',
     // bản 3D: huy hiệu nhà thi đấu, tiến độ thi, nhân vật, quả, độ thân thiết
     't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak',
+    // hệ cấp mới 1–100: số Đá Tiến Hoá + cờ đã chuyển dữ liệu (để không trả EXP 2 lần)
+    'pkm_evo_stones', 'pkm_lv_v2',
+    // thời gian đã chơi 3D hôm nay (giới hạn PLAY_MINUTES) — gửi kèm, không tốn thêm lượt ghi
+    't3d_playtime', 't3d_dex', 't3d_medals', 't3d_medal_sets',
 ];
 window.savePkmProgressToFirebase = async function () {
     const name = localStorage.getItem('trainerName') || 'trainer';

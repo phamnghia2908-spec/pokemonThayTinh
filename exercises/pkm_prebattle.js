@@ -170,7 +170,7 @@ window.PkmPreBattle = (() => {
         const hp = pkm.baseStats.hp || 0, atk = pkm.baseStats.atk || 0,
               def = pkm.baseStats.def || 0, sAtk = pkm.baseStats.sAtk || 0;
         const baseCP = (hp * 15) + (def * 17.6) + (atk * 20) + (sAtk * 28.8);
-        const levelBonus = 1 + ((pkm.lv || 1) - 1) * 0.1;
+        const levelBonus = 1 + ((pkm.lv || 1) - 1) * 0.006;   // +0,6%/cấp — hệ cấp 1–100 (pkm_level_rules.js)
         return Math.floor(baseCP * levelBonus);
     }
 

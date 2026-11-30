@@ -59,9 +59,10 @@ export function cleanLook(l) {
   o.skin = Math.max(0, Math.min(SKINS.length - 1, o.skin | 0));
   o.hair = Math.max(0, Math.min(HAIRS.length - 1, o.hair | 0));
   o.style = Math.max(0, Math.min(2, o.style | 0));
+  if (!l || !l.outfit) delete o.outfit;              // bộ đồ riêng (NPC: Đội Hoả Tiễn, Hội quán…)
   return o;
 }
-export const lookKey = l => `${l.g}${l.skin}${l.hair}${l.style}`;
+export const lookKey = l => `${l.g}${l.skin}${l.hair}${l.style}${l.outfit ? JSON.stringify(l.outfit) : ''}`;
 export function loadLook() { try { const l = JSON.parse(localStorage.getItem('t3d_look')); return l ? cleanLook(l) : null; } catch (e) { return null; } }
 export function saveLook(l) { localStorage.setItem('t3d_look', JSON.stringify(cleanLook(l))); }
 
@@ -73,7 +74,7 @@ const GEO = new Map();
 function buildParts(look) {
   const key = lookKey(look);
   if (GEO.has(key)) return GEO.get(key);
-  const skin = SKINS[look.skin], hair = HAIRS[look.hair], O = OUTFIT[look.g], girl = look.g === 'f';
+  const skin = SKINS[look.skin], hair = HAIRS[look.hair], O = look.outfit ? { ...OUTFIT[look.g], ...look.outfit } : OUTFIT[look.g], girl = look.g === 'f';
   const style = STYLES[look.g][look.style].key;
   const darker = c => '#' + new THREE.Color(c).multiplyScalar(0.72).getHexString();
 
@@ -196,6 +197,21 @@ const ACT_POSE = {
     p.aLx = p.aRx = 0.45; p.aLz = 0.35; p.aRz = -0.35;
     p.hy = Math.sin(t * 0.6) * 0.5; p.hx = Math.sin(t * 0.9) * 0.05;
   },
+  // cưỡi Pokémon (30/11): ngồi dạng chân, tay vịn phía trước, nhún nhẹ theo nhịp
+  ride(p, t, c) {
+    const bob = Math.sin(t * 9) * 0.03 * clamp01((c && c.speed || 0) / 1.5);
+    p.by = -0.31 + bob; p.lLx = p.lRx = -1.25; p.lLz = 0.55; p.lRz = -0.55; p.bx = 0.12;
+    p.aLx = p.aRx = -0.9; p.aLz = 0.25; p.aRz = -0.25; p.hx = -0.05;
+  },
+  // bay: cúi người về trước, tay ôm cổ Pokémon
+  fly(p, t) {
+    p.by = -0.31; p.lLx = p.lRx = -0.9; p.lLz = 0.6; p.lRz = -0.6; p.bx = 0.35;
+    p.aLx = p.aRx = -1.3; p.aLz = 0.35; p.aRz = -0.35; p.hx = -0.3 + Math.sin(t * 1.3) * 0.04;
+  },
+  // ôm Pokémon nhỏ trước ngực
+  hug(p, t) {
+    p.aLx = p.aRx = -1.15; p.aLz = -0.35; p.aRz = 0.35; p.hx = 0.12 + Math.sin(t * 1.7) * 0.03;
+  },
   lie(p, t) {
     p.by = 0.3; p.bx = -Math.PI / 2; p.aLz = 1.25; p.aRz = -1.25; p.aLx = p.aRx = 0.2; p.lLz = 0.12; p.lRz = -0.12;
     p.hy = Math.sin(t * 0.5) * 0.35; p.tx = Math.sin(t * 1.6) * 0.02;
@@ -238,6 +254,8 @@ const ACT_POSE = {
   },
   swim() { /* tính trong update (theo tốc độ) */ },
 };
+// hoạt động chỉ điều khiển 1 phần cơ thể (chân vẫn đi được): ôm Pokémon
+const PARTIAL = { hug: ['aLx', 'aLz', 'aRx', 'aRz', 'hx'] };
 export const ACT_DUR = { jump: 1.05, wave: 2.25, pick: 2.3, eat: 2.6, throw: 0.95 };
 
 // ───────────────────────── Lớp nhân vật ─────────────────────────
@@ -346,7 +364,7 @@ export class Chibi {
       const a = pose();
       // giữ phần chạy/đi của chân/tay khi hoạt động là 1 lần (nhảy khi đang chạy vẫn đẹp)
       ACT_POSE[name](a, t, this);
-      for (const k of KEYS) p[k] += (a[k] - p[k]) * w;
+      for (const k of (PARTIAL[name] || KEYS)) p[k] += (a[k] - p[k]) * w;
     };
     if (this.prevAct && this.prevW > 0) { this.prevT += dt; this.prevW = Math.max(0, this.prevW - dt * 5); blendAct(this.prevAct, this.prevT, this.prevW); if (this.prevW <= 0) this.prevAct = null; }
     if (this.act) {
@@ -396,7 +414,7 @@ function emoTex(ch, color) {
   EMO_TEX.set(k, t);
   return t;
 }
-const EMO = { note: [['♪', '#ffe066'], ['♫', '#9ad8ff'], ['♪', '#ff9ad2']], zzz: [['Z', '#cfe3ff']], heart: [['♥', '#ff5c8a']], splash: [['•', '#d6f3ff']], star: [['★', '#ffe066']] };
+const EMO = { note: [['♪', '#ffe066'], ['♫', '#9ad8ff'], ['♪', '#ff9ad2']], zzz: [['Z', '#cfe3ff']], heart: [['♥', '#ff5c8a']], splash: [['•', '#d6f3ff']], star: [['★', '#ffe066']], alert: [['!', '#ff4a3a']] };
 const live = [];
 /** Thả 1 hạt tại pos (Vector3 thế giới) */
 export function emote(scene, pos, kind = 'note', size = 0.38) {

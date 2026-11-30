@@ -33,7 +33,13 @@ export const SKILL_LIST = [
   { id: 'tornado', name: 'Lốc Xoáy',         short: 'Cuốn & quật' },
   { id: 'sigil',   name: 'Ấn Trận',          short: 'Cột sáng' },
 ];
+// tên tiếng Anh + tên Việt phụ (bảng SKILL_EN ở 3d-data-skills.js)
+SKILL_LIST.forEach(k => { const e = SKILL_EN[k.id]; if (e) { k.name = e[0]; k.vi = e[1]; k.short = e[1]; } });
 export const SKILL_NAMES = Object.fromEntries(SKILL_LIST.map(k => [k.id, k.name.toUpperCase()]));
+/** Tên Việt phụ của chiêu (rỗng nếu chưa có tên tiếng Anh) */
+export const SKILL_VI = Object.fromEntries(SKILL_LIST.map(k => [k.id, k.vi || '']));
+/** Tên để đọc to khi ra chiêu */
+const SKILL_SAY = Object.fromEntries(SKILL_LIST.map(k => [k.id, k.vi ? k.name : '']));
 
 /**
  * Sức mạnh hiệu ứng theo CHIẾN LỰC (CP) — dùng đúng công thức calculateCP của pkm_team.js.
@@ -42,11 +48,14 @@ export const SKILL_NAMES = Object.fromEntries(SKILL_LIST.map(k => [k.id, k.name.
 export function calcCP(stats, lv = 1) {
   if (!stats) return 0;
   const base = (stats.hp || 0) * 15 + (stats.def || 0) * 17.6 + (stats.atk || 0) * 20 + (stats.sAtk || 0) * 28.8;
-  return Math.floor(base * (1 + (Math.max(1, lv) - 1) * 0.1));
+  return Math.floor(base * (1 + (Math.max(1, lv) - 1) * 0.006));   // +0,6%/cấp, Lv.1–100 (khớp ../pkm_level_rules.js)
 }
+/** ĐỘ TO hiệu ứng chiêu theo sức mạnh (CP = chỉ số gốc của loài là chính + một chút theo cấp).
+ *  Yếu ~2500 CP → ×0,6 · trung bình ~5000 → ×1,05 · mạnh ~10000 → ×1,5 · huyền thoại cấp cao ~20000+ → ×2 – 2,2 */
+export const POWER_MIN = 0.6, POWER_MAX = 2.2;
 export function cpPower(cp) {
   if (!cp) return 1;
-  return Math.max(0.7, Math.min(1.9, 0.75 + 0.35 * Math.log2(cp / 4000)));
+  return Math.max(POWER_MIN, Math.min(POWER_MAX, 0.6 + 0.45 * Math.log2(Math.max(1, cp) / 2500)));
 }
 
 // ───────────────────────── Texture dựng bằng canvas ─────────────────────────
@@ -692,10 +701,14 @@ function bolt(from, to, color, p = 1) {
  * Thêm 3d-skill-medium.js / 3d-skill-heavy.js / 3d-skill-mega.js vào thư mục là tự dùng (danh sách ở 3d-data-skills.js).
  */
 export { SKILL_FILES as SKILL_PACKS } from './3d-data-skills.js';
-import { SKILL_FILES } from './3d-data-skills.js';
+import { SKILL_FILES, SKILL_EN, TIER_LABEL } from './3d-data-skills.js';
 export const TYPE_SKILLS = {};          // type → [{id,name,short,tier,icon}]
 export function registerSkill(id, meta, fn) {
   SKILLS[id] = fn;
+  const e = SKILL_EN[id];
+  if (e) meta = { ...meta, name: e[0], vi: e[1], short: `${e[1]} · ${TIER_LABEL[meta.tier] || 'nhẹ'}` };
+  SKILL_VI[id] = meta.vi || '';
+  SKILL_SAY[id] = meta.vi ? meta.name : '';
   const t = meta.type || 'normal';
   const list = (TYPE_SKILLS[t] = TYPE_SKILLS[t] || []);
   if (!list.some(k => k.id === id)) list.push({ id, ...meta });
@@ -722,8 +735,16 @@ export async function loadTypeSkills(type) {
 export const FXU = { ease, stepForward, knockback, dirFlat, removeObj, canvasTex, additive, bolt, stripeTex, textures: () => textures() };
 
 /** Chạy 1 chiêu theo tên. Trả Promise khi hiệu ứng xong. */
+/** Đọc tên chiêu tiếng Anh. 2 chiêu ra sát nhau (đánh nhanh) thì đọc nối tiếp, không cắt nhau. */
+let lastSay = 0;
+function sayName(id) {
+  const t = SKILL_SAY[id]; if (!t) return;
+  const now = performance.now(), queue = now - lastSay < 1200; lastSay = now;
+  import('./3d-ui-actions.js').then(m => m.speakEn(t + '!', { queue, rate: 0.95 })).catch(() => {});
+}
 export function playSkill(name, ctx) {
   const fn = SKILLS[name] || SKILLS.tackle;
+  sayName(SKILLS[name] ? name : 'tackle');
   let hit = false;
   const onImpact = ctx.onImpact;
   ctx.onImpact = () => { if (hit) return; hit = true; onImpact && onImpact(); };

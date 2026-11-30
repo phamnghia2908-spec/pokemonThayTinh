@@ -27,6 +27,7 @@
 import { THREE, Core, shake } from './3d-core.js';
 import { Sfx } from './3d-sound.js';
 import { registerSkill, emit, tween, wait, glow, shockRing, sparkBurst, dust, popText, typeColors, FXU } from './3d-skill.js';
+import { bindStatusKit } from './3d-fx-tier.js';
 
 const { ease, stepForward, knockback, dirFlat, canvasTex, bolt, stripeTex } = FXU;
 const TX = FXU.textures();                       // glow, ring, sigil, beam (dùng chung với 3d-skill.js)
@@ -127,7 +128,9 @@ function hit(S, at, o = {}) {
   if (sparks) sparkBurst(at, [S.c1, S.c2], Math.round(sparks * p), p);
   if (ring) shockRing(S.T.group.position, S.c1, 0.4, 3 * p, 0.45, true);
   shake(0.2 * p, 0.26);
-  if (kb) knockback(S.T, S.dir, kb * S.p);
+  // chiêu vừa trở lên: luật hạng (đẩy lùi + vùng ảnh hưởng) thay cho giật lùi nhẹ
+  if (S.ctx.tierPush) S.ctx.tierPush(S);
+  else if (kb) knockback(S.T, S.dir, kb * S.p);
 }
 /** Đòn phụ (chưa trừ máu) */
 function chip(S, at, k = 0.5) {
@@ -1437,3 +1440,6 @@ export const LIGHT_SKILLS = [
 /** Bộ công cụ của gói nhẹ, cho các gói chiêu khác dùng lại (3d-skill-medium.js…) */
 export const LFX = { tintOf, dustPuff, blobChain, groundGlow, glint, frostBloom, V, C, WHITE, UP, rnd, clamp01, tone, noise, add, kill, keep, cylGeo, planeGeo, addMat, plainMat, crystalMat, rockMat,
   spr, stretch, bez, frame, setup, mouth, aim, hit, chip, missFx, groundAt, speedLines, burstLines, rockGeo, debris, dashIn, dashBack, tex, leafMat, SVGI };
+
+// bộ công cụ cho hiệu ứng bám người (3d-fx-tier.js)
+bindStatusKit({ ...LFX, TXring: () => TX.ring, TXglow: () => TX.glow }, () => Core.time);

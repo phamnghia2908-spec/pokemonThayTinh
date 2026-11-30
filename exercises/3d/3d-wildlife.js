@@ -8,8 +8,10 @@
  *  - Số câu cần để hạ tăng theo sao; con nào cũng thu phục được sau khi thắng (3d-capture.js).
  */
 import { pokeInfo } from './3d-data.js';
+import { dailyWildPool } from './3d-daily.js';
 
 // [id, độ hiếm]  c = thường · u = ít gặp · r = hiếm · e = cực hiếm
+// (29/11) Bảng cố định này chỉ còn làm DỰ PHÒNG — hoang dã giờ đổi mỗi ngày theo 3d-daily.js.
 const POOLS = {
   '2': [ // Làng & đồng cỏ
     [16, 'c'], [19, 'c'], [10, 'c'], [13, 'c'], [161, 'c'], [396, 'c'], [399, 'c'], [263, 'c'],
@@ -47,22 +49,25 @@ export const RARITY = {
   u: { w: 4, label: 'Ít gặp', color: '#5ab0ff' },
   r: { w: 1.2, label: 'Hiếm', color: '#c07aff' },
   e: { w: 0.4, label: 'Cực hiếm', color: '#ffcb05' },
+  L: { w: 0.12, label: 'Huyền thoại', color: '#ff7ad9' },   // chỉ ở Vùng hoang dã
+  X: { w: 0.03, label: 'Huyền thoại 5★', color: '#ff4fd8' },
 };
 export const WILD_COUNT = 30;
 export const WILD_RESPAWN = 60;        // giây: con bị hạ / bị bắt xuất hiện lại chỗ khác
 export const STAR_COLOR = ['#9aa7b8', '#8fd0a0', '#5ab0ff', '#c07aff', '#ff9a3a', '#ffcb05'];
 
 /** Chọn 1 loài theo trọng số độ hiếm của bản đồ */
+const poolToday = classNum => { const d = dailyWildPool(classNum); return d.length ? d : (POOLS[classNum] || POOLS['2']); };
 export function pickSpecies(classNum) {
-  const pool = POOLS[classNum] || POOLS['2'];
+  const pool = poolToday(classNum);
   const total = pool.reduce((s, [, r]) => s + RARITY[r].w, 0);
   let x = Math.random() * total;
   for (const [id, r] of pool) { x -= RARITY[r].w; if (x <= 0) return { id, rarity: r }; }
   const [id, r] = pool[0];
   return { id, rarity: r };
 }
-export const poolOf = classNum => POOLS[classNum] || POOLS['2'];
-export const speciesOf = classNum => (POOLS[classNum] || POOLS['2']).map(([id]) => id);
+export const poolOf = classNum => poolToday(classNum);
+export const speciesOf = classNum => poolToday(classNum).map(([id]) => id);
 
 /** CP & sao theo chỉ số gốc — giống hệt pkm_egg.js */
 export function cpFromStats(st) {
