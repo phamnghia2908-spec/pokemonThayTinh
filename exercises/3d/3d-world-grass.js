@@ -126,6 +126,7 @@ export class Grass {
       const x = a * CELL + rand2(ca * 977 + t, cb, 1) * CELL, z = b * CELL + rand2(ca, cb * 991 + t, 2) * CELL;
       const S = sampleAt(x, z);
       if (S.grass < 0.05 || rand2(ca + t * 13, cb - t * 7, 3) > S.grass * 1.05) continue;
+      if (window.__t3dGrassSkip && window.__t3dGrassSkip(x, z)) continue;        // vùng đặc thù (3d-areas.js): nền trống, không cỏ
       const B = BIOMES[S.biome], G = B.grass || BIOMES[0].grass;
       const nn = pnoise(x, z, 7.5, 5);
       const hh = (0.3 + rand2(t, ca + cb, 4) * 0.38) * (0.6 + nn * 0.8) * (G.height || 1);

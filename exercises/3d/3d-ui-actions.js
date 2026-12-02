@@ -28,14 +28,15 @@ function pickVoice() {
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) { /* máy không có giọng đọc */ }
 /** Đọc to tiếng Anh — theo nút "Giọng đọc" riêng, KHÔNG phụ thuộc âm thanh game */
 export function speakEn(text, o = {}) {
-  if (!Speech.on()) return;
+  if (!Speech.on()) { o.onend && setTimeout(o.onend, 300); return; }
   try {
     if (!o.queue) speechSynthesis.cancel();
     else if (speechSynthesis.pending) return;        // đã có 1 câu đang chờ → bỏ bớt, tránh dồn hàng dài
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US'; u.rate = o.rate || 0.9; u.pitch = 1.1; u.volume = Speech.vol(); if (voice) u.voice = voice;
+    u.lang = 'en-US'; u.rate = o.rate || 0.9; u.pitch = o.pitch || 1.1; u.volume = Speech.vol(); if (voice) u.voice = voice;
+    if (o.onend) { let done = false; const f = () => { if (!done) { done = true; o.onend(); } }; u.onend = f; u.onerror = f; setTimeout(f, 800 + text.length * 90); }
     speechSynthesis.speak(u);
-  } catch (e) { /* bỏ qua */ }
+  } catch (e) { o.onend && setTimeout(o.onend, 300); }
 }
 /** Còn được đọc tự động không (N lần đầu mỗi ngày cho mỗi hoạt động) — có thì trừ 1 lượt */
 function takeSay(key) {

@@ -1,14 +1,15 @@
 /**
  * 3d-data-guild.js — Hội quán lưu động (chốt 29–30/11). Sửa số, tên, câu nói ở đây.
  *  - Mỗi khu 20 chủ hội quán CỐ ĐỊNH (tên, ngoại hình, 2 Pokémon, huân chương riêng).
- *  - Mỗi ngày mỗi khu chọn 3 người, đứng ở chỗ ngẫu nhiên (cùng ngày mọi bạn giống nhau).
+ *  - Mỗi ngày mỗi khu chọn 7 người, đứng ở chỗ ngẫu nhiên (cùng ngày mọi bạn giống nhau).
  *  - Lại gần → hỏi "Thách đấu không?" → trận 2v2 (3d-duo.js).
  *  - Thắng lần đầu: nhận Huân chương của người đó (mỗi cái 1 lần). Đủ bộ 1 khu: thưởng lớn.
  */
 import { seeded, zonePool } from './3d-daily.js';
 
 export const GUILD_PER_ZONE = 20;       // số chủ hội quán cố định mỗi khu
-export const GUILD_PER_DAY = 3;         // số người xuất hiện mỗi ngày mỗi khu
+export const GUILD_HITS = 9;            // độ "trâu" của Pokémon chủ hội quán (5 = như Hoả Tiễn). 9 → cần ~7–8 lượt đúng mới thắng
+export const GUILD_PER_DAY = 7;         // số người xuất hiện mỗi ngày mỗi khu (30/11: 3 → 7 cho dễ tìm)
 export const GUILD_REWARD = { exp: 10, dv: 40 };        // thắng lần đầu (kèm huân chương)
 export const GUILD_REMATCH = { exp: 0, dv: 10 };        // đấu lại người đã có huân chương
 export const GUILD_SET_BONUS = { exp: 100, dv: 500 };   // đủ 20 huân chương của 1 khu

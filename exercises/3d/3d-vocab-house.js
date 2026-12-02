@@ -1,8 +1,9 @@
 /**
  * 3d-vocab-house.js — NGÔI NHÀ TỪ VỰNG (quảng trường).
  *
- *  - Bước vào cửa → căn phòng 3D riêng (nhẹ hơn cảnh ngoài trời; cảnh ngoài tạm ẩn).
- *    Không đi lại: kéo để xoay camera quanh phòng, chạm đồ vật để nghe từ + nghĩa.
+ *  - Bước vào cửa (hoặc chạm nút 📖 Từ vựng ở góc màn hình) → căn phòng 3D riêng (cảnh ngoài tạm ẩn).
+ *  - 02/12: ĐI LẠI ĐƯỢC — nhân vật + Pokémon đi cùng vào phòng. Chạm sàn để đi, chạm đồ vật → chạy tới, cúi nhặt,
+ *    nghe từ + nghĩa. Đồ ở gần sáng hơn. Kéo để xoay camera. Ra ngoài → về đúng chỗ đang đứng lúc trước.
  *  - Đồ vật chạm được đều sáng nhẹ. Phòng lắp vào là chạy: 3d-data-rooms.js → ROOM_FILES.
  *  - Tự vào PHÒNG GỢI Ý: phòng có nhiều từ trùng với bài đang học nhất; không có thì đổi theo ngày.
  *  - NHIỆM VỤ MỖI NGÀY: tìm 3 đồ vật ("Find the pen."). Lớp 4 thêm màu, lớp 5–6 thêm vị trí.
@@ -15,6 +16,8 @@ import { makeThing, roomShell } from './3d-room-kit.js';
 import { ROOM_FILES, QUEST_COUNT, QUEST_DV, STREAK_EVERY, STREAK_DV, LEVEL_BY_CLASS } from './3d-data-rooms.js';
 import { speakEn } from './3d-ui-actions.js';
 import { addReward } from './3d-battle.js';
+import { Chibi } from './3d-char.js';
+import { PkmSprite } from './3d-sprites.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -25,7 +28,8 @@ const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.char
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const ROOT_Y = 800;
 /** Các file phòng ghi toạ độ cho phòng 9 m; dựng thu nhỏ khoảng cách còn 7 m cho đồ vật gần camera hơn */
-const ROOM_K = 0.78, ROOM_SIZE = 7;
+const ROOM_K = 1, ROOM_SIZE = 9;                 // 02/12: phòng cỡ thật 9 m cho đủ chỗ đi lại
+const WALK = 2.3, REACH = 0.85;                   // tốc độ đi (m/s) · đứng cách đồ vật bao xa thì nhặt được
 /** Đồ nhỏ phóng to cho dễ nhìn, dễ chạm */
 const SMALL = { pen: 1, pencil: 1, ruler: 1, eraser: 1, crayon: 1, notebook: 1, cup: 1, sock: 1, yoyo: 1, hat: 1, book: 1 };
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });                               // phòng dựng cao trên trời, cảnh ngoài tạm ẩn
@@ -107,7 +111,7 @@ export const House = {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     this.ui = document.createElement('div'); this.ui.id = 'vh-ui';
     this.ui.innerHTML = `<div id="vh-top"><button id="vh-out">← Ra ngoài</button><div id="vh-rooms"></div></div><div id="vh-quest"></div>
-      <div id="vh-hint">Kéo để xoay phòng · chạm đồ vật để nghe từ</div><div id="vh-card"></div>`;
+      <div id="vh-hint">Chạm sàn để đi · chạm đồ vật để chạy tới nhặt · kéo để xoay</div><div id="vh-card"></div>`;
     document.body.appendChild(this.ui);
     this.ui.querySelector('#vh-out').onclick = () => this.exit();
     this.active = false;
@@ -140,6 +144,14 @@ export const House = {
     const sug = this.suggest();
     if (!q || q.d !== dayStr() || !rooms.find(r => r.id === q.room)) { q = makeQuest(sug, this.ctx.cls()); localStorage.setItem('t3d_vquest', JSON.stringify(q)); }
     this.quest = q;
+    // nhân vật + Pokémon đi cùng vào phòng
+    this.me = new Chibi(S.char ? S.char.look : null, { shadow: false });
+    this.me.group.userData.keep = true;
+    this.pk = null;
+    if (S.leadData) {
+      const pk = new PkmSprite(S.leadData.id, {}); pk.group.userData.keep = true; this.pk = pk;
+      pk.load(10).then(() => { if (this.pk !== pk) return; const k = Math.min(1, 1.1 / Math.max(0.3, pk.height || 1)); pk.group.scale.setScalar(k); pk.noHover = true; pk.setSharp(true); }).catch(() => {});
+    }
     Core.canvas.addEventListener('pointerdown', this._down);
     Core.canvas.addEventListener('pointermove', this._move);
     Core.canvas.addEventListener('pointerup', this._up);
@@ -157,7 +169,12 @@ export const House = {
   },
   openRoom(room) {
     this.room = room;
-    [...this.root.children].filter(o => !o.isLight).forEach(o => this.root.remove(o));
+    [...this.root.children].filter(o => !o.isLight && !o.userData.keep).forEach(o => this.root.remove(o));
+    // vào cửa: đứng gần tường trước, quay mặt vào giữa phòng; Pokémon đứng cạnh
+    const half = ROOM_SIZE / 2;
+    if (this.me) { if (!this.me.group.parent) this.root.add(this.me.group); this.me.group.position.set(0, 0, half - 2.4); this.me.group.rotation.y = Math.PI; }
+    if (this.pk) { if (!this.pk.group.parent) this.root.add(this.pk.group); this.pk.group.position.set(0.9, 0, half - 2.2); }
+    this.walk = null;
     this.root.add(roomShell({ size: ROOM_SIZE, ...(room.shell || {}) }));
     this.things = [];
     room.things.forEach((t, i) => {
@@ -175,9 +192,9 @@ export const House = {
       this.root.add(g); this.things.push(thing);
     });
     const C = Core.CAM;
-    C.target.set(0, ROOT_Y + 0.75, 0); C.focus.copy(C.target);
-    C.yaw = C.yawGoal = 0.35; C.pitch = C.pitchGoal = THREE.MathUtils.degToRad(27);
-    C.dist = C.distGoal = 2.7; C.lookY = C.lookYGoal = 0;
+    C.focus.set(0, ROOT_Y + 0.8, half - 2.4); C.target.copy(C.focus);
+    C.yaw = C.yawGoal = 0; C.pitch = C.pitchGoal = THREE.MathUtils.degToRad(42);
+    C.dist = C.distGoal = 3.4; C.lookY = C.lookYGoal = 0;
     setFocusRect({ x: 0, y: 0, w: Core.W, h: Core.H });          // tắt "lùi xa khi màn dọc" — phòng nhỏ
     Core.camera.fov = Core.W < Core.H ? 78 : 62; Core.camera.updateProjectionMatrix();
     this.renderTop();
@@ -232,7 +249,17 @@ export const House = {
       const th = o && o.userData.thing;
       if (th && (!best || th.r < best.r)) best = th;
     }
-    if (best) this.tap(best);
+    if (best) { this.walkTo(best); return; }
+    // chạm sàn → đi tới đó
+    const fp = this.ray.ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -ROOT_Y), V());
+    if (fp) { const lim = ROOM_SIZE / 2 - 0.45; this.walk = { x: THREE.MathUtils.clamp(fp.x, -lim, lim), z: THREE.MathUtils.clamp(fp.z, -lim, lim), thing: null }; }
+  },
+  /** Chạy tới gần đồ vật rồi cúi nhặt (đồ ở xa chạm vẫn được — nhân vật tự chạy tới) */
+  walkTo(t) {
+    const me = this.me.group.position, wp = this.root.worldToLocal(t.g.getWorldPosition(V()));
+    const dx = me.x - wp.x, dz = me.z - wp.z, d = Math.hypot(dx, dz) || 1;
+    const lim = ROOM_SIZE / 2 - 0.45, stop = Math.max(REACH * 0.7, Math.min(1.2, (t.r || 0.3) + 0.35));
+    this.walk = { x: THREE.MathUtils.clamp(wp.x + dx / d * stop, -lim, lim), z: THREE.MathUtils.clamp(wp.z + dz / d * stop, -lim, lim), thing: t, look: wp };
   },
   tap(t) {
     const q = this.quest, inQuest = this.questHere();
@@ -281,9 +308,41 @@ export const House = {
 
   update(dt) {
     if (!this.active) return;
-    const t = Core.time;
-    for (const th of this.things) { const k = 0.06 + 0.07 * Math.sin(t * 2.6 + th.ph); th.mats.forEach(m => { m.emissiveIntensity = k; }); }
+    const t = Core.time, me = this.me && this.me.group.position;
+    let speed = 0;
+    if (me && this.walk) {
+      const w = this.walk, dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz);
+      if (d > 0.05) {
+        const st = Math.min(d, WALK * dt); me.x += dx / d * st; me.z += dz / d * st; speed = WALK;
+        const want = Math.atan2(dx, dz), cur = this.me.group.rotation.y;
+        this.me.group.rotation.y = cur + Math.atan2(Math.sin(want - cur), Math.cos(want - cur)) * Math.min(1, dt * 12);
+      } else {
+        this.walk = null;
+        if (w.thing) {                                    // tới nơi: quay về phía đồ vật, cúi nhặt
+          this.me.group.rotation.y = Math.atan2(w.look.x - me.x, w.look.z - me.z);
+          this.me.play('pick');
+          setTimeout(() => this.active && this.tap(w.thing), 450);
+        }
+      }
+    }
+    if (this.me) this.me.update(dt, speed, false);
+    // Pokémon đi cùng chạy theo sau ~1 m
+    if (this.pk && me) {
+      const p = this.pk.group.position, dx = me.x - p.x, dz = me.z - p.z, d = Math.hypot(dx, dz);
+      if (d > 1.1) { const st = Math.min(d - 1.1, WALK * 1.1 * dt); p.x += dx / d * st; p.z += dz / d * st; this.pk.faceByVelocity(dx, dz); }
+      this.pk.update && this.pk.update(dt);
+    }
+    // camera đi theo người
+    if (me) Core.CAM.focus.set(me.x, ROOT_Y + 0.8, me.z);
+    // đồ ở gần sáng hơn (đi tới gần là thấy)
+    for (const th of this.things) {
+      let k = 0.06 + 0.07 * Math.sin(t * 2.6 + th.ph);
+      if (me) { const gp = th.g.position, d = Math.hypot(gp.x - me.x, gp.z - me.z); if (d < 1.8) k += 0.22 * (1 - d / 1.8); }
+      th.mats.forEach(m => { m.emissiveIntensity = k; });
+    }
   },
+  /** Nhiệm vụ từ vựng hôm nay đã xong chưa (nút 📖 nhấp nháy khi chưa xong) */
+  doneToday() { const q = J('t3d_vquest', null); return !!(q && q.d === dayStr() && q.done); },
 
   exit() {
     if (!this.active) return;
@@ -293,6 +352,8 @@ export const House = {
     Core.canvas.removeEventListener('pointermove', this._move);
     Core.canvas.removeEventListener('pointerup', this._up);
     Core.scene.remove(this.root);
+    if (this.me) { this.root.remove(this.me.group); this.me = null; }          // nhân vật trong phòng dùng chung hình với người ngoài trời → không huỷ
+    if (this.pk) { this.root.remove(this.pk.group); this.pk = null; }
     this.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     this.root = null; this.things = [];
     this.hidden.forEach(c => { c.visible = true; }); this.hidden = [];

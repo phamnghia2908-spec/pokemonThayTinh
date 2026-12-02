@@ -14,6 +14,7 @@ const KEY = 't3d_playtime';
 const IDLE_SEC = 120;     // không chạm quá 2 phút thì thôi đếm
 const SAVE_EVERY = 5;     // giây: ghi vào máy
 
+import { testNoLimit } from './3d-tester.js';
 const cfg = Number(window.PKM_PLAY_MINUTES);
 export const LIMIT_SEC = (isNaN(cfg) ? 20 : Math.max(0, cfg)) * 60;
 
@@ -32,8 +33,8 @@ function load() {
 function save(st) { try { localStorage.setItem(KEY, JSON.stringify({ d: st.d, s: Math.round(st.s) })); } catch (e) { /* */ } }
 
 export const usedSec = () => load().s;
-export const leftSec = () => Math.max(0, LIMIT_SEC - load().s);
-export const isOver = () => LIMIT_SEC > 0 && leftSec() <= 0;
+export const leftSec = () => testNoLimit() ? 1e9 : Math.max(0, LIMIT_SEC - load().s);
+export const isOver = () => LIMIT_SEC > 0 && !testNoLimit() && leftSec() <= 0;      // nick thử có thể tắt giới hạn (3d-tester.js)
 
 const fmt = s => { s = Math.ceil(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 

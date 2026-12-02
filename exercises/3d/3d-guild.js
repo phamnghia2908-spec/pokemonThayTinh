@@ -1,6 +1,6 @@
 /**
  * 3d-guild.js — Chủ hội quán lưu động trên bản đồ + bộ sưu tập Huân chương (chốt 29–30/11).
- *  - Mỗi ngày mỗi khu 3 người (trong 20 người cố định, 3d-data-guild.js) đứng ở chỗ ngẫu nhiên;
+ *  - Mỗi ngày mỗi khu 7 người (trong 20 người cố định, 3d-data-guild.js) đứng ở chỗ ngẫu nhiên;
  *    cùng ngày mọi bạn thấy giống nhau. Bảng tên có 🏅 nếu mình chưa có huân chương của người đó, ✅ nếu có rồi.
  *  - Lại gần ~3,5 m → hỏi "Thách đấu không?" (ctx.ask). Chọn "Để sau" → 20 giây sau mới hỏi lại.
  *  - Thắng lần đầu → nhận Huân chương; đủ 20 cái của 1 khu → thưởng lớn (1 lần).
@@ -12,8 +12,9 @@ import { GUILD_PER_DAY, GUILD_ZONES, GUILD_ASK_R, GUILD_SET_BONUS, GUILD_PER_ZON
 import { dayKey, seeded } from './3d-daily.js';
 import { nearX, wrap } from './3d-world-noise.js';
 import { speakEn } from './3d-ui-actions.js';
+import { makeBeacon } from './3d-beacon.js';
 
-const SPAWN_R = 130, DESPAWN_R = 190;
+const SPAWN_R = 130, DESPAWN_R = 190, ARENA_R = 7.5, GUILD_SEE = 20;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const IMG = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
@@ -47,11 +48,11 @@ export const Guild = {
       const used = [];
       for (const g of pick) {
         let spot = null;
-        for (let i = 0; i < 80 && !spot; i++) {
-          const a = rnd() * Math.PI * 2, r = 25 + rnd() * 85;
+        for (let i = 0; i < 160 && !spot; i++) {
+          const a = rnd() * Math.PI * 2, r = 20 + rnd() * 95;
           const x = wrap(Z.x + Math.cos(a) * r), z = wrap(Z.z + Math.sin(a) * r);
-          if (!world.isWalkable(x, z) || L.clearDist(x, z) < 10 || L.pathDist(x, z) < 4) continue;
-          if (used.some(u => Math.hypot(wrap(u.x - x), wrap(u.z - z)) < 25)) continue;
+          if (!world.isWalkable(x, z) || window.__t3dInArea?.(x, z) || L.clearDist(x, z) < 13 || L.pathDist(x, z) < 9) continue;
+          if (used.some(u => Math.hypot(wrap(u.x - x), wrap(u.z - z)) < (i < 100 ? 20 : 12))) continue;
           spot = { x, z };
         }
         if (spot) { used.push(spot); out.push({ g, ...spot }); }
@@ -64,24 +65,39 @@ export const Guild = {
   spawn(sp) {
     const { S, H } = this.ctx, g = sp.g;
     const ch = new Chibi(g.look, { lite: true, shadow: true });
-    const x = nearX(sp.x, S.T.pos.x), z = nearX(sp.z, S.T.pos.z);
+    // 01/12: mỗi chủ hội quán có 1 HỘI QUÁN (sân đấu tròn có cổng + cờ); người đứng ở cổng, thi đấu ở giữa sân
+    const arena = this.buildArena(sp);
+    const gx = sp.x + Math.cos(arena.userData.ga) * (ARENA_R + 1.2), gz = sp.z + Math.sin(arena.userData.ga) * (ARENA_R + 1.2);
+    const x = nearX(gx, S.T.pos.x), z = nearX(gz, S.T.pos.z);
     const pos = V(x, H(x, z), z);
-    ch.group.position.copy(pos); ch.group.rotation.y = Math.random() * 6.28;
+    ch.group.position.copy(pos); ch.group.rotation.y = arena.userData.ga + Math.PI / 2;
     const have = myMedals().has(g.id);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex(g, have), transparent: true, depthWrite: false }));
     tag.scale.set(2.8, 0.7, 1); tag.position.set(0, 2.55, 0); tag.renderOrder = 24;
     ch.group.add(tag);
+    const beacon = makeBeacon({ color: have ? '#7ccf8a' : '#ffcb05', icon: have ? '✅' : '🏅', dim: have });
+    ch.group.add(beacon);
     Core.scene.add(ch.group);
-    const n = { g, ch, pos, tag, have, cool: 0, waveT: 2 + Math.random() * 4 };
+    const n = { g, sp, ch, pos, home: { x: gx, z: gz }, tag, have, beacon, arena, state: 'home', cool: 3, waveT: 2 + Math.random() * 4 };
     this.list.set(g.id, n);
     return n;
   },
-  remove(n) { Core.scene.remove(n.ch.group); n.tag.material.map?.dispose(); n.tag.material.dispose(); this.list.delete(n.g.id); },
+  remove(n) { Core.scene.remove(n.ch.group); if (n.arena) { Core.scene.remove(n.arena); n.arena.traverse(o => { o.geometry?.dispose?.(); if (o.material) { o.material.map?.dispose?.(); o.material.dispose?.(); } }); } n.tag.material.map?.dispose(); n.tag.material.dispose(); n.beacon?.userData.dispose(); this.list.delete(n.g.id); },
+  /** Chấm trên bản đồ: [{ x, z, have }] (toạ độ canon) */
+  markers() {
+    if (!this.ctx || !this.ctx.world) return [];
+    const M = myMedals();
+    return this.daySpots().map(sp => ({ x: sp.x, z: sp.z, have: M.has(sp.g.id), name: sp.g.name }));
+  },
   clear() { [...this.list.values()].forEach(n => this.remove(n)); },
   /** Vẽ lại bảng tên (sau khi nhận huân chương) */
   refresh() {
     const M = myMedals();
-    for (const n of this.list.values()) { const h = M.has(n.g.id); if (h !== n.have) { n.have = h; n.tag.material.map?.dispose(); n.tag.material.map = tagTex(n.g, h); n.tag.material.needsUpdate = true; } }
+    for (const n of this.list.values()) { const h = M.has(n.g.id); if (h !== n.have) {
+      n.have = h; n.tag.material.map?.dispose(); n.tag.material.map = tagTex(n.g, h); n.tag.material.needsUpdate = true;
+      n.ch.group.remove(n.beacon); n.beacon.userData.dispose();
+      n.beacon = makeBeacon({ color: h ? '#7ccf8a' : '#ffcb05', icon: h ? '✅' : '🏅', dim: h }); n.ch.group.add(n.beacon);
+    } }
   },
 
   update(dt) {
@@ -95,16 +111,80 @@ export const Guild = {
       else if (n && d > DESPAWN_R) this.remove(n);
     }
     for (const n of this.list.values()) {
+      if (n.busy) continue;                                      // đang thi đấu trong hội quán
+      n.arena.position.set(nearX(n.sp.x, P.x) - n.sp.x, 0, nearX(n.sp.z, P.z) - n.sp.z);
       const nx = nearX(n.pos.x, P.x), nz = nearX(n.pos.z, P.z);
-      n.pos.set(nx, H(nx, nz), nz); n.ch.group.position.copy(n.pos);
+      n.pos.set(nx, H(nx, nz), nz);
       const dx = P.x - n.pos.x, dz = P.z - n.pos.z, d = Math.hypot(dx, dz);
       n.cool = Math.max(0, n.cool - dt);
-      if (d < 10) n.ch.group.rotation.y += (Math.atan2(dx, dz) - n.ch.group.rotation.y) * Math.min(1, dt * 4);   // quay mặt về phía mình
+      let speed = 0;
+      if (n.state === 'home') {
+        // CHỦ ĐỘNG: thấy người chơi (chưa có huân chương của mình) trong 20 m → "!" → chạy lại thách đấu
+        if (d < GUILD_SEE && n.cool <= 0 && !n.have && this.ctx.canAsk()) { n.state = 'chase'; n.chaseT = 0; emote(Core.scene, V(n.pos.x, n.pos.y + 2.2, n.pos.z), 'alert', 0.6); }
+        else if (d < GUILD_ASK_R && n.cool <= 0 && this.ctx.canAsk()) { n.cool = 30; this.ctx.ask(n); }
+        if (d < 10) n.ch.group.rotation.y += (Math.atan2(dx, dz) - n.ch.group.rotation.y) * Math.min(1, dt * 4);
+      } else if (n.state === 'chase') {
+        n.chaseT += dt;
+        if (!this.ctx.canAsk() || n.chaseT > 10) { n.state = 'back'; n.cool = 15; }
+        else if (d < 2.2) { n.state = 'back'; n.cool = 45; this.ctx.ask(n); }
+        else { speed = 5.2; const k = speed * dt / d; n.pos.x += dx * k; n.pos.z += dz * k; n.ch.group.rotation.y = Math.atan2(dx, dz); }
+      } else if (n.state === 'back') {
+        const hx = nearX(n.home.x, P.x), hz = nearX(n.home.z, P.z), bx = hx - n.pos.x, bz = hz - n.pos.z, bd = Math.hypot(bx, bz);
+        if (this.ctx.S.ask && d < 4) { /* đang hỏi: đứng yên */ }
+        else if (bd < 0.3) { n.state = 'home'; n.ch.group.rotation.y = n.arena.userData.ga + Math.PI / 2; }
+        else { speed = 3; const k = Math.min(1, speed * dt / bd); n.pos.x += bx * k; n.pos.z += bz * k; n.ch.group.rotation.y = Math.atan2(bx, bz); }
+      }
+      n.pos.y = H(n.pos.x, n.pos.z); n.ch.group.position.copy(n.pos);
       n.waveT -= dt;
-      if (d < 16 && n.waveT <= 0) { n.waveT = 6 + Math.random() * 5; n.ch.play('wave'); }
-      n.ch.update(dt, 0, false);
-      if (d < GUILD_ASK_R && n.cool <= 0 && this.ctx.canAsk()) { n.cool = 20; this.ctx.ask(n); }
+      if (n.state === 'home' && d < 16 && n.waveT <= 0) { n.waveT = 6 + Math.random() * 5; n.ch.play('wave'); }
+      n.ch.update(dt, speed, false);
+      n.beacon?.userData.tick(dt);
     }
+  },
+
+  /** Toạ độ (gần người chơi) để thi đấu: người chơi & chủ hội quán đứng 2 đầu sân */
+  arenaSpots(n) {
+    const P = this.ctx.S.T.pos, cx = nearX(n.sp.x, P.x), cz = nearX(n.sp.z, P.z), a = n.arena.userData.ga;
+    const ux = Math.cos(a), uz = Math.sin(a);
+    return { me: { x: cx - ux * 4.2, z: cz - uz * 4.2 }, npc: { x: cx + ux * 4.2, z: cz + uz * 4.2 }, cx, cz };
+  },
+  buildArena(sp) {
+    const { H } = this.ctx, g = new THREE.Group(), col = new THREE.Color(sp.g.color);
+    const rnd = seeded('arena', sp.g.id);
+    const ga = rnd() * Math.PI * 2;                         // hướng cổng
+    g.userData.ga = ga;
+    const conform = (geo, off) => { geo.rotateX(-Math.PI / 2); const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) + sp.x, z = P.getZ(i) + sp.z; P.setXYZ(i, x, H(x, z) + off, z); } geo.computeVertexNormals(); return geo; };
+    // sàn sân + vạch giữa
+    const floor = new THREE.Mesh(conform(new THREE.CircleGeometry(ARENA_R, 40), 0.07), new THREE.MeshLambertMaterial({ color: '#d9c9a3' }));
+    const ring = new THREE.Mesh(conform(new THREE.RingGeometry(ARENA_R - 0.5, ARENA_R, 48), 0.09), new THREE.MeshBasicMaterial({ color: col }));
+    const mid = new THREE.Mesh(conform(new THREE.RingGeometry(1.4, 1.7, 32), 0.09), new THREE.MeshBasicMaterial({ color: col }));
+    floor.receiveShadow = true;
+    g.add(floor, ring, mid);
+    // hàng rào thấp + 6 cột cờ
+    const postMat = new THREE.MeshLambertMaterial({ color: '#6b4a2b' }), flagMat = new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide });
+    for (let i = 0; i < 6; i++) {
+      const a = ga + Math.PI / 6 + i * (Math.PI * 2 - Math.PI / 3) / 5;
+      const x = sp.x + Math.cos(a) * (ARENA_R + 0.3), z = sp.z + Math.sin(a) * (ARENA_R + 0.3), h = H(x, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.4, 6), postMat); pole.position.set(x, h + 1.7, z);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.6), flagMat); flag.position.set(x + 0.5, h + 3.05, z); flag.userData.wave = i;
+      g.add(pole, flag);
+    }
+    // cổng vòm + bảng tên hội quán
+    const gx = sp.x + Math.cos(ga) * ARENA_R, gz = sp.z + Math.sin(ga) * ARENA_R, gh = H(gx, gz);
+    const tx = -Math.sin(ga), tz = Math.cos(ga);
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 0.35), new THREE.MeshLambertMaterial({ color: '#8a6a44' })); p.position.set(gx + tx * 1.5 * s, gh + 1.6, gz + tz * 1.5 * s); g.add(p); }
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const c = cv.getContext('2d'); c.fillStyle = sp.g.color; c.fillRect(0, 0, 512, 128); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(6, 6, 500, 116);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 46px system-ui, sans-serif'; c.fillText('🏅 HỘI QUÁN', 256, 56); c.font = '800 34px system-ui, sans-serif'; c.fillText(`${sp.g.title} ${sp.g.name}`, 256, 104);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    board.material.side = THREE.FrontSide;
+    board.position.set(gx, gh + 3.35, gz); board.rotation.y = Math.atan2(tx, tz) + Math.PI / 2;
+    // mặt sau: bản thứ 2 quay ngược → nhìn từ phía nào chữ cũng đúng chiều
+    const board2 = board.clone(); board2.rotation.y += Math.PI;
+    g.add(board, board2);
+    Core.scene.add(g);
+    return g;
   },
 
   // ───────────── bộ sưu tập ─────────────

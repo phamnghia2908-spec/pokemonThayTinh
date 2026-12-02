@@ -8,6 +8,7 @@
  *    tối thiểu 10 câu, checkpoint mỗi 5 câu, đúng ≥80% thì mở khoá.
  */
 import { CamPad } from './3d-campad.js';
+import { idleShow, clash, circleAround } from './3d-battle-idle.js';
 import { dayKey } from './3d-daily.js';
 import { THREE, Core, setFocusRect, isPortrait, worldToScreen } from './3d-core.js';
 import { playSkill, marker, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
@@ -230,6 +231,8 @@ export class Battle {
     $('quiz-word').innerHTML = '<div class="bt-wait">Đang chuẩn bị câu hỏi…</div>';
     $('quiz-options').innerHTML = '';
     $('bt-flee').onclick = () => this.askFlee();
+    // bài hôm nay / Đội Hoả Tiễn: không có nút bỏ chạy, không dừng giữa chừng
+    document.body.classList.toggle('bt-noflee', !!this.noFlee);
     $('bt-cam').onclick = () => this.toggleCam();
     this.updateCamBtn();
   }
@@ -375,10 +378,20 @@ export class Battle {
     if (document.body.classList.contains('bt-busy') || this._moving) return;
     this._idleT = (this._idleT ?? 2) - dt;
     if (this._idleT > 0) return;
-    this._idleT = 2.2 + Math.random() * 2.5;
+    this._idleT = 2 + Math.random() * 2;
     const isMe = Math.random() < 0.5;
     const unit = isMe ? this.lead : this.wild.p;
     const home = isMe ? this.leadHome : this.wildHome;
+    // 01/12 (sửa): ~50% thời gian đứng thủ thế tại chỗ; còn lại: húc nhau giữa sân (không mất máu) + thở dốc,
+    //   chạy vòng quanh đối thủ, động tác theo hệ (phì lửa / khiêu khích / hào quang / lao lên doạ), đi lòng vòng
+    const r = Math.random();
+    if (r < 0.5) { this._idleT = 1.5 + Math.random() * 1.5; return; }
+    const done = () => { this.lead.body.position.y = 0; this.wild.p.body.position.y = 0; this._moving = false; };
+    this._moving = true;
+    if (r < 0.62) { clash(this.lead, this.wild.p, this.meType, this.enemyType).catch(() => {}).finally(() => { if (this.leadHome) this.lead.group.position.copy(this.leadHome); if (this.wildHome) this.wild.p.group.position.copy(this.wildHome); done(); }); this._idleT += 1.5; return; }
+    if (r < 0.74) { circleAround(unit, isMe ? this.wild.p : this.lead).catch(() => {}).finally(() => { if (home) unit.group.position.copy(home); unit.setView(isMe ? 'back' : 'front', false); done(); }); return; }
+    if (r < 0.9) { idleShow(unit, isMe ? this.meType : this.enemyType, isMe ? this.wild.p : this.lead).catch(() => {}).finally(done); return; }
+    this._moving = false;
     const side = V().set(-this.dir.z, 0, this.dir.x);
     const to = V().copy(home).addScaledVector(side, (Math.random() - 0.5) * 1.8).addScaledVector(this.dir, (Math.random() - 0.5) * 0.8);
     if (this.world && !this.world.isWalkable(to.x, to.z)) return;
@@ -403,10 +416,18 @@ export class Battle {
     window.QuizManager.ask(ok => this.resolve(plan, ok));
   }
 
+  /** Đang quần nhau / chạy vòng → chờ xong rồi đưa 2 bên về đúng chỗ trước khi ra chiêu */
+  async settle() {
+    for (let i = 0; i < 60 && this._moving; i++) await wait(0.05);
+    this._moving = false;
+    if (this.leadHome) { this.lead.group.position.copy(this.leadHome); this.lead.body.position.y = 0; this.lead.setView('back', false); }
+    if (this.wildHome) { this.wild.p.group.position.copy(this.wildHome); this.wild.p.body.position.y = 0; this.wild.p.setView('front', false); }
+  }
   async resolve(plan, correct) {
     if (this.ended || this._resolving) return;
     this._resolving = true;
     document.body.classList.add('bt-busy');
+    await this.settle();
     if (!this.isMini) window.PkmScore?.recordAnswer(correct);
     this.total++; if (correct) { this.correct++; this.streak = (this.streak || 0) + 1; } else { this.wrong++; this.streak = 0; }
     this.updateStats();
@@ -478,7 +499,7 @@ export class Battle {
     PS.showCheckpointPopup({
       title: `🎁 Đã trả lời ${this.total} câu!`,
       breakdownHTML: (lines.map(m => `<div>${m}</div>`).join('') || '<div>Chưa có thưởng mới ở mốc này.</div>') + (bx.exp || bx.dv ? `<div>🚀 Thưởng 3D ×${rewardMult().total}: <b>+${bx.exp} KN +${bx.dv} DV</b></div>` : ''),
-      stopHint: canStop ? '' : `Dừng trước câu ${MIN_QUESTIONS} sẽ KHÔNG được xét mở khoá bài mới.`,
+      stopHint: this.noFlee ? '📚 Bài hôm nay phải làm đến hết trận nhé!' : canStop ? '' : `Dừng trước câu ${MIN_QUESTIONS} sẽ KHÔNG được xét mở khoá bài mới.`,
       onContinue: () => setTimeout(() => this.nextRound(), 300),
       __after: null,
       onStop: () => {
@@ -487,6 +508,7 @@ export class Battle {
       },
     });
     this.patchCheckpointTotals();
+    if (this.noFlee) { const st = document.getElementById('pkmCkStop'); if (st) st.style.display = 'none'; }
   }
 
   /** Mở khoá bài (đúng ≥ 80% cả trận, đủ số lượt) — cùng khoá pkm_passed_maps với bản cũ */
@@ -522,7 +544,7 @@ export class Battle {
   }
 
   askFlee() {
-    if (this.ended) return;
+    if (this.ended || this.noFlee) return;
     const box = $('bt-confirm');
     box.classList.add('show');
     $('bt-confirm-yes').onclick = () => { box.classList.remove('show'); this.finish('flee'); };
@@ -541,8 +563,8 @@ export class Battle {
       if (kind === 'win') { const m = rewardMult().total * (this.aggressive ? 1.5 : 1); const h = Math.max(1, this.hits || 1); const e = Math.round(2 * h * m), d = Math.round(1 * h * m); addReward(e, d); this.extra = { exp: e, dv: d }; }
     } else if (kind === 'win' || kind === 'lose') {
       // pkm_score chốt điểm mỗi 5 câu rồi đếm lại → xét mở khoá bài theo CẢ TRẬN ở đây
-      // ĐÃ CHƠI HẾT bài hôm nay (thắng hay thua đều tính, bỏ chạy thì không) → mở các trận khác
-      try { const ms = JSON.parse(localStorage.getItem('current_mission') || '{}'); if (ms.type === 'island' && !this.isBoss) localStorage.setItem('t3d_lesson_day', dayKey()); } catch (e) { /* */ }
+      // ĐÃ CHƠI HẾT 1 bài (thắng hay thua đều tính; bỏ chạy / dừng giữa chừng thì không) → game.js so với bài hôm nay
+      if (this.node && !this.isBoss && !this.isMini) { localStorage.setItem('t3d_lesson_done', dayKey() + '|' + this.node.id); try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } }
       result = PS.finishMatch({ won: kind === 'win', minQuestions: 0, allowLessonUnlock: false });
       if (kind === 'win') this.unlockLesson(result);
       const bx = boostResult(result); this.extra.exp += bx.exp; this.extra.dv += bx.dv;
@@ -616,7 +638,7 @@ export class Battle {
     const id = this.wild.p.id;
     const IMG = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
     if (C.state === 'caught') {
-      box.innerHTML = `<div class="rc-row"><img src="${IMG}" alt=""><div><b>Đã thu phục ${C.rec.name}!</b><small>${'★'.repeat(C.rec.stars)} · Cấp 1 · đã vào Kho Pokémon</small></div></div>`;
+      box.innerHTML = `<div class="rc-row"><img src="${IMG}" alt=""><div><b>Đã thu phục ${C.rec.name}!</b><small>${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? `${C.rec.caughtAs} trở về dạng đầu · ` : ''}${'★'.repeat(C.rec.stars)} · Lv.1 · đã vào Túi</small></div></div>`;
       box.className = 'r-catch ok'; return;
     }
     if (C.state === 'fled') {
@@ -699,7 +721,7 @@ export class Battle {
 
   close(kind) {
     $('bt-result').classList.remove('show');
-    document.body.classList.remove('in-battle', 'bt-busy');
+    document.body.classList.remove('in-battle', 'bt-busy', 'bt-noflee');
     window.removeEventListener('t3d-resize', this._onResize);
     setFocusRect(null);
     this.clearMarkers();

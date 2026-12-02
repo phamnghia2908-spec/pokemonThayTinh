@@ -211,7 +211,7 @@ export class QuickFight {
     clearTimeout(this._idle);
     // lưới an toàn: không bấm gì 45 giây → tự đóng (không bao giờ kẹt trên bản đồ)
     this._idle = setTimeout(() => { if (!this.closed && C.state !== 'throwing') this.close(C.state === 'fled' ? 'miniflee' : 'win'); }, 45000);
-    if (C.state === 'caught') return this.box(`<div class="qf-done">🎉 Đã thu phục <b>${C.rec.name}</b> ${'★'.repeat(C.rec.stars)} · Cấp 1</div>${this.footer(['Đi tiếp'])}`), this.bind();
+    if (C.state === 'caught') return this.box(`<div class="qf-done">🎉 Đã thu phục <b>${C.rec.name}</b> ${'★'.repeat(C.rec.stars)} · Lv.1${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? ` <small>(${C.rec.caughtAs} trở về dạng đầu)</small>` : ''}</div>${this.footer(['Đi tiếp'])}`), this.bind();
     if (C.state === 'fled') return this.box(`<div class="qf-done gray">💨 ${this.enemyName} đã bỏ chạy</div>${this.footer(['Đi tiếp'])}`), this.bind();
     const head = `<div class="qf-win">Hạ ${this.enemyName}! <small>+${this.reward.e} KN · +${this.reward.d} DV</small></div>`;
     this.box(head + `<div class="bt-wait" style="padding:8px 0">Đang kiểm tra thu phục…</div>${this.footer(['Đi tiếp'])}`); this.bind();

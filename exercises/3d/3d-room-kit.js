@@ -71,7 +71,7 @@ export function roomShell({ size = 9, h = 3.2, wall = '#fff3e0', floor = '#d7a86
   // sàn gỗ: các vệt ván
   for (let i = -s + 0.6; i < s; i += 0.6) box(g, 0.01, 0.003, size, darker(floor, 0.85), i, 0.002, 0);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(size, size), M('#ffffff')); ce.rotation.x = Math.PI / 2; ce.position.y = h; g.add(ce);
-  const wm = M(wall, { side: THREE.DoubleSide });
+  const wm = M(wall, { side: THREE.FrontSide });   // 02/12: tường chỉ hiện mặt trong → camera đi theo người ra sau tường vẫn nhìn xuyên vào phòng
   [[0, -s, 0], [0, s, Math.PI], [-s, 0, Math.PI / 2], [s, 0, -Math.PI / 2]].forEach(([x, z, ry]) => {
     const w = new THREE.Mesh(new THREE.PlaneGeometry(size, h), wm); w.position.set(x, h / 2, z); w.rotation.y = ry; g.add(w);
     const t = box(g, size, 0.12, 0.03, trim, x, 0.06, z, 0, ry, 0); t.position.x += Math.sin(ry) * 0.015; t.position.z += Math.cos(ry) * 0.015;

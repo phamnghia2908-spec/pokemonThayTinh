@@ -18,6 +18,7 @@ import { Sfx } from './3d-sound.js';
 import { speakEn } from './3d-ui-actions.js';
 import { friendKey } from './3d-friends.js';
 import '../pkm_evolution_data.js';
+import { slotCount, toNextSlot, overflowRefund, keepOnly, SLOT_PER } from './3d-bagrules.js';
 import '../pkm_level_rules.js';          // window.PKM_RULES — luật cấp 1–100, tiến hoá, đá, thả (chung với 2D)
 const RULES = () => window.PKM_RULES;
 
@@ -27,7 +28,6 @@ const IMG = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/spri
 const STATUS_TXT = { idle: 'Đang rảnh', busy: 'Đang bận', searching: 'Đang tìm trận', in_match: 'Đang đấu' };
 const QUICK = ['Xin chào! 👋', 'Đấu không? ⚔️', 'Giỏi quá! 👍', 'Đi cùng nhé!', 'Chờ mình với!', 'Cảm ơn bạn! 😊'];
 const TEAM_MAX = 3;
-const BAG_MAX = 10;
 const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 // ───────────────────────── Bong bóng chat (sprite 3D) ─────────────────────────
@@ -377,6 +377,45 @@ export const Social = {
 const readInv = () => { try { return JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { return []; } };
 const saveInv = inv => { localStorage.setItem('pkm_inventory', JSON.stringify(inv)); try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } };
 
+/**
+ * Túi đang nhiều con hơn số ô (luật 01/12) → bảng chọn con GIỮ LẠI. Bắt buộc chọn đủ, không đóng được.
+ * Con không chọn: thả + nhận DV bằng giá bóng. → Promise<{ released, dv }>
+ */
+export function chooseKeep() {
+  const inv = (() => { try { return JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { return []; } })();
+  const M = slotCount();
+  if (inv.length <= M) return Promise.resolve(null);
+  injectBagCss();
+  return new Promise(done => {
+    const keep = new Set(inv.filter(p => p.inTeam).sort((a, b) => (a.position || 9) - (b.position || 9)).slice(0, M).map(p => p.uid));
+    const box = document.createElement('div'); box.id = 'keep-pick';
+    document.body.appendChild(box);
+    const draw = () => {
+      const out = inv.filter(p => !keep.has(p.uid)), dv = out.reduce((t, p) => t + overflowRefund(p), 0);
+      box.innerHTML = `<div class="kp-card">
+        <b class="kp-t">🎒 Chọn ${M} Pokémon giữ lại</b>
+        <p class="kp-s">Túi mới có <b>${M} ô</b> (cứ qua ${SLOT_PER} bài mở thêm 1 ô). Bạn đang có ${inv.length} con.
+          Con không chọn sẽ được thả về tự nhiên, bạn nhận lại <b>DV bằng giá bóng</b>.</p>
+        <div class="kp-grid">${inv.map(p => `<button class="kp-it${keep.has(p.uid) ? ' on' : ''}" data-uid="${esc(p.uid)}">
+          <img src="${IMG(p.id)}" alt=""><b>${esc(p.nickname || p.name)}</b><small>${'★'.repeat(Math.max(1, Math.min(5, p.stars || 1)))}${keep.has(p.uid) ? '' : ` · +${overflowRefund(p)} DV`}</small></button>`).join('')}</div>
+        <div class="kp-foot"><span>Đã chọn <b>${keep.size}/${M}</b> · thả ${out.length} con → +${dv} DV</span>
+          <button class="r-btn" id="kp-ok" ${keep.size === M ? '' : 'disabled'}>Giữ ${keep.size} con này</button></div></div>`;
+      box.querySelectorAll('.kp-it').forEach(b => b.onclick = () => {
+        const u = b.dataset.uid;
+        if (keep.has(u)) keep.delete(u); else if (keep.size < M) keep.add(u);
+        draw();
+      });
+      box.querySelector('#kp-ok').onclick = () => {
+        if (keep.size !== M) return;
+        const r = keepOnly([...keep]);
+        box.remove();
+        done(r);
+      };
+    };
+    draw();
+  });
+}
+
 function confirmBox(html, yes, onYes) {
   let c = $('sp-confirm');
   if (!c) { c = document.createElement('div'); c.id = 'sp-confirm'; document.body.appendChild(c); }
@@ -414,7 +453,16 @@ function injectBagCss() {
 #evo-scene .es-glow { position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.9), rgba(160,200,255,.35) 40%, transparent 70%); opacity: 0; }
 #evo-scene .es-t { font-size: 22px; font-weight: 900; text-shadow: 0 2px 6px rgba(0,0,0,.5); } #evo-scene .es-v { font-size: 14px; color: #c9d6ee; font-weight: 700; }
 #evo-scene .es-tap { font-size: 12px; color: #8ea2bd; margin-top: 6px; }
-.es-sil { filter: brightness(0) invert(1) drop-shadow(0 0 12px #9fd0ff); }`;
+.es-sil { filter: brightness(0) invert(1) drop-shadow(0 0 12px #9fd0ff); }
+#keep-pick { position: fixed; inset: 0; z-index: 120; background: rgba(4,10,22,.82); display: flex; align-items: center; justify-content: center; padding: 12px; }
+#keep-pick .kp-card { width: min(640px, 100%); max-height: 100%; overflow: auto; background: #12233d; color: #fff; border-radius: 18px; padding: 14px; border: 2px solid #ffcb05; }
+#keep-pick .kp-t { font-size: 18px; } #keep-pick .kp-s { font-size: 13px; color: #c9d6ee; margin: 6px 0 10px; line-height: 1.4; }
+#keep-pick .kp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+#keep-pick .kp-it { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 12px; background: #1d3354; color: #fff; border: 2px solid transparent; }
+#keep-pick .kp-it img { width: 64px; height: 64px; image-rendering: pixelated; } #keep-pick .kp-it b { font-size: 12px; } #keep-pick .kp-it small { font-size: 10.5px; color: #ffd75e; }
+#keep-pick .kp-it.on { border-color: #2fd07a; background: #1c4a3a; }
+#keep-pick .kp-foot { position: sticky; bottom: -14px; background: #12233d; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0 2px; font-size: 13px; }
+#keep-pick .kp-foot .r-btn:disabled { opacity: .45; }`;
   document.head.appendChild(st);
 }
 const ART = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
@@ -491,7 +539,7 @@ export const Bag = {
     const p = $('bag-panel'); if (!p) return;
     const inv = readInv();
     const leadUid = this.ctx.S.leadData?.uid;
-    p.querySelector('.lp-sub').textContent = `${inv.length}/${BAG_MAX} con · đội hình ${inv.filter(x => x.inTeam).length}/${TEAM_MAX}`;
+    p.querySelector('.lp-sub').textContent = `${inv.length}/${slotCount()} ô · đội hình ${inv.filter(x => x.inTeam).length}/${TEAM_MAX} · còn ${toNextSlot()} bài nữa mở thêm 1 ô`;
     const tabs = p.querySelector('.sp-tabs');
     tabs.innerHTML = `<button class="lp-f ${this.tab === 'pkm' ? 'on' : ''}" data-t="pkm">Pokémon</button><button class="lp-f ${this.tab === 'gear' ? 'on' : ''}" data-t="gear">Trang bị</button>`;
     tabs.querySelectorAll('button').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.render(); });
@@ -594,8 +642,14 @@ export const Bag = {
       });
     };
   },
-  /** Tiến hoá + màn hình tiến hoá như game thật (đọc tiếng Anh) */
+  /** Tiến hoá: trên bản đồ thì tiến hoá NGAY TẠI CHỖ (3d-game.js evolveFx); trong trận / không có bản đồ thì dùng màn riêng */
   async evolve(pk, opt, isLead) {
+    if (this.ctx.evolveFx && !this.ctx.S.battle) {
+      togglePanel(panel('bag-panel', 'Túi Pokémon'), false);
+      const r = await this.ctx.evolveFx(pk, opt, RULES().evolve(pk.uid, opt.id));
+      if (!r.ok) this.ctx.toast(r.msg);
+      return;
+    }
     const scene = evoScene(pk, opt);
     const [r] = await Promise.all([RULES().evolve(pk.uid, opt.id), scene.play]);
     if (!r.ok) { scene.fail(r.msg); this.render(); return; }

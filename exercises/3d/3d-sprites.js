@@ -6,6 +6,7 @@
  *  - Ảnh mặt trước quay sang TRÁI, ảnh sau lưng quay sang PHẢI (quy ước Showdown).
  */
 import { THREE, Core, camGroundAxes } from './3d-core.js';
+import { species } from './3d-data-species.js';
 
 const BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
 export const SPR = {
@@ -18,6 +19,17 @@ export const SPR = {
 export const PX = 0.022;           // 1 pixel GIF = 0.022 đơn vị thế giới
 // Thu hẹp chênh lệch kích thước giữa các loài (chiều cao thân, đơn vị thế giới; trainer ≈ 1.9)
 export const MIN_BODY_H = 1.15, MAX_BODY_H = 2.6;
+/** Chiều cao hiển thị theo CHIỀU CAO THẬT (chốt 01/12): nén căn bậc hai, trần 3,2 m.
+ *  0,3 m → 0,6 · 1 m → 1,1 · 2 m → 1,55 · 5 m → 2,45 · ≥ 8,5 m → 3,2 */
+export const SIZE_MIN = 0.5, SIZE_MAX = 6;
+export function displayHeight(id) {
+  const sp = species(id);
+  if (!sp || !sp.m) return null;
+  // 01/12 tối: con ≤ 2 m to ×1,5 chiều cao thật (Charizard 1,7 m → 2,55 m ≈ gấp đôi người chơi 1,25 m);
+  //            con > 2 m chỉ cao thêm từ từ, trần 6 m
+  const m = sp.m;
+  return m <= 2 ? Math.max(SIZE_MIN, 1.5 * m) : Math.min(SIZE_MAX, 3 + (m - 2) * 0.4);
+}
 const MAX_ATLAS = 2048;
 const CACHE_VER = 'v1';
 
@@ -109,6 +121,61 @@ function pump() {
 }
 function decodeQueued(url, pri) {
   return new Promise((resolve) => { queue.push({ url, pri, resolve }); pump(); });
+}
+
+/** Cột nào cao tới đâu (khung đầu tiên): top[x] = hàng trên cùng có điểm ảnh đục, -1 = cột trống. Tính 1 lần / ảnh. */
+function topProfile(a) {
+  if (a._top !== undefined) return a._top;
+  a._top = null;
+  try {
+    const img = a.tex && a.tex.image; if (!img || !img.width) return null;
+    const fw = img.width / (a.cols || 1), fh = img.height / (a.rows || 1);
+    const w = Math.max(1, Math.round(fw)), h = Math.max(1, Math.round(fh));
+    let g = img.getContext && img.getContext('2d', { willReadFrequently: true });
+    if (!g) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.drawImage(img, 0, 0); }
+    const d = g.getImageData(0, 0, w, h).data, top = new Int16Array(a.W).fill(-1);
+    for (let x = 0; x < a.W; x++) {
+      const ix = Math.min(w - 1, Math.floor((x + 0.5) * w / a.W));
+      for (let y = 0; y < h; y++) if (d[(y * w + ix) * 4 + 3] > 127) { top[x] = Math.floor(y * a.H / h); break; }
+    }
+    a._top = top;
+  } catch (e) { a._top = null; }
+  return a._top;
+}
+
+/** Scale2x (EPX): mỗi điểm ảnh → 4 điểm, bo các góc bậc thang theo 4 điểm kề (giữ nguyên màu, không nhoè) */
+function scale2x(src, w, h) {
+  const out = new Uint32Array(w * h * 4), W2 = w * 2;
+  for (let y = 0; y < h; y++) {
+    const r = y * w, up = (y > 0 ? y - 1 : y) * w, dn = (y < h - 1 ? y + 1 : y) * w;
+    for (let x = 0; x < w; x++) {
+      const E = src[r + x], B = src[up + x], H = src[dn + x], D = src[r + (x > 0 ? x - 1 : x)], F = src[r + (x < w - 1 ? x + 1 : x)];
+      let e0 = E, e1 = E, e2 = E, e3 = E;
+      if (B !== H && D !== F) { if (D === B) e0 = D; if (B === F) e1 = F; if (D === H) e2 = D; if (H === F) e3 = F; }
+      const o = y * 2 * W2 + x * 2;
+      out[o] = e0; out[o + 1] = e1; out[o + W2] = e2; out[o + W2 + 1] = e3;
+    }
+  }
+  return out;
+}
+/** Làm mịn 1 atlas: ×4 nếu ảnh nhỏ (≤ 1/4 giới hạn), ×2 nếu vừa, quá to thì thôi. Kết quả lưu ở a._sharp */
+function makeSharp(a) {
+  a._sharp = null;
+  try {
+    const img = a.tex && a.tex.image; if (!img || !img.width) return;
+    const max = Math.min(4096, (Core.renderer && Core.renderer.capabilities.maxTextureSize) || 4096);
+    let w = img.width, h = img.height;
+    const times = w * 4 <= max && h * 4 <= max && w * h <= 512 * 512 ? 2 : w * 2 <= max && h * 2 <= max ? 1 : 0;
+    if (!times) return;
+    const c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
+    const g0 = c0.getContext('2d'); g0.drawImage(img, 0, 0);
+    let px = new Uint32Array(g0.getImageData(0, 0, w, h).data.buffer);
+    for (let i = 0; i < times; i++) { px = scale2x(px, w, h); w *= 2; h *= 2; }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
+    const t = makeTexture(cv); t.magFilter = THREE.LinearFilter;          // phần phóng tiếp trên GPU: mịn, không vỡ ô
+    a._sharp = t;
+  } catch (e) { a._sharp = null; }
 }
 
 // ───────────────────────── Atlas ─────────────────────────
@@ -236,6 +303,7 @@ export class PkmSprite {
     this._flash = null;
     this.bob = Math.random() * 6;
     this.ready = false;
+    this.hover = 0; this.hoverT = 0; this.noHover = false;
     allSprites.push(this);
   }
 
@@ -248,10 +316,17 @@ export class PkmSprite {
     if (!this.front) { console.warn('[3D] Không tải được ảnh #' + this.id); return false; }
     // hệ số cỡ tính 1 lần từ ảnh mặt trước → đổi trước/sau lưng không bị to nhỏ
     const nat = (this.front.bbox.maxY - this.front.bbox.minY + 1) * PX;
-    this.sizeK = THREE.MathUtils.clamp(nat, MIN_BODY_H, MAX_BODY_H) / nat;
+    const real = displayHeight(this.id);
+    this.sizeK = (real || THREE.MathUtils.clamp(nat, MIN_BODY_H, MAX_BODY_H)) / nat;
+    // 2,5D (01/12): con biết bay lơ lửng + vỗ cánh, hệ Ma bay là là — bóng vẫn ở dưới đất
+    const sp = species(this.id);
+    this.hover = sp ? (sp.types.includes('flying') ? 0.5 : sp.types.includes('ghost') ? 0.3 : 0) : 0;
+    this.flaps = !!sp && sp.types.includes('flying');
+    this.hoverT = Math.random() * 6;
     this.applyAtlas();
     this.sprite.visible = true;
     this.ready = true;
+    if (this._sharpAfterLoad) { const f = this._sharpAfterLoad; this._sharpAfterLoad = null; setTimeout(f, 60); }
     return true;
   }
 
@@ -272,11 +347,25 @@ export class PkmSprite {
 
   cur() { return (this.view === 'back' && this.back) ? this.back : this.front; }
 
+  /** 02/12: LÀM NÉT (chỉ con đi cùng) — phóng ảnh pixel bằng thuật toán Scale2x (giữ nét, bo mịn bậc thang),
+   *  làm 1 lần / ảnh lúc rảnh, rồi đổi sang ảnh mịn. Con hoang dã / trong trận của người khác giữ ảnh gốc (đỡ tốn bộ nhớ). */
+  setSharp(on) {
+    this.sharp = !!on; this._sharpReq = true;
+    if (!on) { this.applyAtlas(); return; }
+    const go = () => {
+      for (const a of [this.front, this.back]) if (a && a._sharp === undefined) makeSharp(a);
+      this.applyAtlas();
+    };
+    if (this.ready) setTimeout(go, 60); else this._sharpAfterLoad = go;
+    if (this._backP) this._backP.then(() => setTimeout(go, 60));
+  }
+
   applyAtlas() {
     const a = this.cur(); if (!a) return;
     if (!this._maps) this._maps = new Map();
-    let map = this._maps.get(a);
-    if (!map) { map = a.tex.clone(); map.needsUpdate = true; this._maps.set(a, map); }
+    const src = (this.sharp && a._sharp) || a.tex;        // con đi cùng: dùng ảnh đã làm mịn nếu có
+    let map = this._maps.get(src);
+    if (!map) { map = src.clone(); map.needsUpdate = true; this._maps.set(src, map); }
     if (this.mat.map !== map) {
       this.mat.map = map; this.mat.needsUpdate = true;
       this.frame = 0; this.t = 0;
@@ -295,7 +384,25 @@ export class PkmSprite {
     let breathe = 1;
     if (a.isStatic) breathe = 1 + Math.sin(this.bob) * 0.03;
     const K = this.baseScale * (this.sizeK || 1);
-    this.sprite.scale.set(a.W * PX * K * this.squash.x, a.H * PX * K * this.squash.y * breathe, 1);
+    const flap = this.flaps && !this.noHover ? 1 + Math.sin(this.hoverT * 5) * 0.045 : 1;
+    this.sprite.scale.set(a.W * PX * K * this.squash.x * flap, a.H * PX * K * this.squash.y * breathe / Math.sqrt(flap), 1);
+  }
+
+  /** Đường lưng thật của ảnh đang hiện (02/12): [[dx, y], …] theo từng cột phần thân, trái → phải TRÊN MÀN HÌNH.
+   *  dx = lệch ngang (m) so với tâm Pokémon theo trục phải của camera; y = độ cao (m, tính từ chân) của điểm cao nhất ở cột đó.
+   *  Dùng để đặt người cưỡi ngồi đúng lên lưng + 2 tay chạm lưng, với mọi hình dáng Pokémon. */
+  profile() {
+    const a = this.cur(); if (!a) return null;
+    const top = topProfile(a); if (!top) return null;
+    const K = this.baseScale * (this.sizeK || 1), sx = this.sprite.scale.x / a.W, sy = PX * K * this.squash.y;
+    const out = [];
+    for (let x = Math.floor(a.bbox.minX); x <= Math.ceil(a.bbox.maxX) && x < a.W; x++) {
+      const t = top[x];                                    // cột trong ảnh gốc
+      const scr = this.flip ? a.W - 1 - x : x;            // cột trên màn hình
+      out.push([((scr + 0.5) - a.W / 2) * Math.abs(sx), t < 0 ? 0 : (a.bbox.maxY - t + 1) * sy]);
+    }
+    out.sort((p, q) => p[0] - q[0]);
+    return out;
   }
 
   /** 'front' | 'back', flip = lật ngang */
@@ -379,6 +486,11 @@ export class PkmSprite {
     this.squash.x += (1 - this.squash.x) * Math.min(1, dt * 10);
     this.squash.y += (1 - this.squash.y) * Math.min(1, dt * 10);
     if (a.isStatic) this.bob += dt * 3;
+    // lơ lửng (con bay / hệ Ma); khi được cưỡi / ôm thì thôi (noHover)
+    this.hoverT += dt * 2.4;
+    const hv = this.hover && !this.noHover ? this.hover + Math.sin(this.hoverT) * 0.1 : 0;
+    this.sprite.position.y += (hv - this.sprite.position.y) * Math.min(1, dt * 6);
+    if (this.hover) { const k = 1 - this.sprite.position.y * 0.35; this.shadow.scale.set(this.width * 1.1 * k, this.width * 0.55 * k, 1); }
     this.applyScale();
     if (this.xray) {
       const x = this.xray;
@@ -399,12 +511,12 @@ export class PkmSprite {
 
   worldTop(out = new THREE.Vector3()) {
     this.group.getWorldPosition(out);
-    out.y += this.height + this.body.position.y;
+    out.y += this.height + this.body.position.y + this.sprite.position.y;
     return out;
   }
   worldCenter(out = new THREE.Vector3()) {
     this.body.getWorldPosition(out);
-    out.y += this.height * 0.5;
+    out.y += this.height * 0.5 + this.sprite.position.y;
     return out;
   }
 }

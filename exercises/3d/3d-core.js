@@ -67,7 +67,7 @@ export function initCore(canvas) {
   const loop = () => {
     // hết giờ chơi (3d-playtime.js) → dừng cập nhật + vẽ
     if (window.__t3dFrozen) { clock.getDelta(); requestAnimationFrame(loop); return; }
-    const dt = Math.min(clock.getDelta(), 0.1);
+    const dt = Math.min(clock.getDelta(), 0.2);   // máy yếu (5–10 hình/giây) vẫn đi đúng tốc độ
     Core.time += dt;
     // mỗi phần cập nhật chạy riêng: 1 chỗ lỗi không được làm đứng cả game (hiệu ứng, di chuyển…)
     for (let i = 0; i < listeners.length; i++) {

@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import { Core } from './3d-core.js';
 import { species } from './3d-data-species.js';
 import { speakEn } from './3d-ui-actions.js';
+import { areasFor } from './3d-areas.js';
+import { displayHeight } from './3d-sprites.js';
+import { isUpright } from './3d-data-shape.js';
 import '../pkm_evolution_data.js';         // window.PKM_EVO — chuỗi tiến hoá (chung với 2D)
 import '../pkm_level_rules.js';            // window.PKM_RULES.evoInfo — xét đủ điều kiện
 
@@ -30,14 +33,32 @@ const TYPE_COLOR = {
   dragon: '#6f35fc', dark: '#705746', steel: '#a7a7c7', fairy: '#d685ad',
 };
 
-/** Luật đi cùng (chốt 29/11): ≥50 kg chở người; hệ Nước lướt nước (không cần cân); hệ Bay ≥50 kg bay; <7 kg ôm / ngồi vai */
-export const RIDE_KG = 50, CARRY_KG = 7;
+/** Luật đi cùng (chốt 01/12 tối) — xét CẢ cân nặng LẪN chiều cao hiện trên màn hình (người chơi cao ~1,25 m):
+ *   - Cưỡi trên cạn: ≥ 50 kg và cao ≥ 1,6 m
+ *   - Bay cao (ngồi trên lưng): hệ Bay, ≥ 50 kg, cao ≥ 2 m
+ *   - Kéo người bay rà (bám chân): hệ Bay, ≥ 20 kg, cao ≥ 1,6 m, chưa đủ bay cao
+ *   - Kéo người chạy theo sau (trên cạn): ≥ 20 kg, không cưỡi được, không phải hệ Bay kéo bay được
+ *   - Lướt nước: hệ Nước / Rồng · Ôm, ngồi vai: < 7 kg */
+export const RIDE_KG = 50, CARRY_KG = 7, PULL_KG = 20, RIDE_H = 1.6, FLY_MIN_H = 2;
+export function moveRules(s) {
+  if (!s) return { ride: false, surf: false, fly: false, glide: false, tow: false, carry: false, upright: false, h: 0 };
+  const h = displayHeight(s.id) || 0, flier = s.types.includes('flying');
+  const ride = s.kg >= RIDE_KG && h >= RIDE_H;
+  const fly = flier && s.kg >= RIDE_KG && h >= FLY_MIN_H;
+  const glide = flier && !fly && s.kg >= PULL_KG && h >= RIDE_H;
+  const tow = !ride && !glide && !fly && s.kg >= PULL_KG;
+  return { h, upright: isUpright(s.id), ride, fly, glide, tow, surf: s.types.includes('water') || s.types.includes('dragon'), carry: s.kg < CARRY_KG };
+}
 export function mobility(s) {
   if (!s) return [];
-  const out = [];
-  if (s.kg >= RIDE_KG) out.push({ k: 'ride', ic: '🏇', vi: 'Cưỡi được', en: 'ride' });
-  if (s.types.includes('water')) out.push({ k: 'surf', ic: '🌊', vi: 'Lướt nước', en: 'surf' });
-  if (s.types.includes('flying') && s.kg >= RIDE_KG) out.push({ k: 'fly', ic: '🪽', vi: 'Bay chở người', en: 'fly' });
+  const r = moveRules(s), out = [];
+  if (r.ride) out.push(r.upright ? { k: 'ride', ic: '🎒', vi: 'Cõng người được', en: 'piggyback' } : { k: 'ride', ic: '🏇', vi: 'Cưỡi được', en: 'ride' });
+  if (r.tow) out.push({ k: 'tow', ic: '🪢', vi: 'Kéo người chạy theo', en: 'tow' });
+  if (r.surf) out.push({ k: 'surf', ic: '🌊', vi: 'Lướt nước', en: 'surf' });
+  if (r.fly) out.push({ k: 'fly', ic: '🪽', vi: 'Bay cao chở người', en: 'fly' });
+  if (r.glide) out.push({ k: 'glide', ic: '🪁', vi: 'Kéo người bay rà', en: 'glide' });
+  if (s.kg < CARRY_KG) out.push({ k: 'scout', ic: '🔭', vi: 'Trinh sát (khi ôm)', en: 'scout' });
+  if (s.kg >= CARRY_KG && s.kg < 20) out.push({ k: 'dig', ic: '⛏️', vi: 'Tìm đồ lấp lánh', en: 'dig' });
   if (s.kg < CARRY_KG) out.push({ k: 'carry', ic: '🤗', vi: 'Ôm / ngồi vai', en: 'carry' });
   return out;
 }
@@ -225,15 +246,17 @@ function prevOf(id) {
   if (!preOf) { preOf = {}; Object.entries(EVO()).forEach(([from, list]) => (list || []).forEach(([to]) => { preOf[to] = Number(from); })); }
   return preOf[id];
 }
+const stageNow = id => { let n = 0, c = id, g = 0; while (prevOf(c) && g++ < 6) { n++; c = prevOf(c); } return n; };
 const nextOf = id => (EVO()[id] || []).map(([to, name, lv]) => ({ id: to, name, lv }));
-const condTxt = lv => lv > 0 ? `Lv.${lv}` : '💎 Đá';
+const STONE_LV = [16, 32];                 // tiến hoá bằng đá cũng cần đủ cấp (khớp pkm_level_rules.js)
+const condTxt = (lv, st = 0) => lv > 0 ? `Lv.${lv}` : `Lv.${STONE_LV[Math.min(st, 1)]}+💎`;
 /** các tầng: [[{id}], [{id,lv,from}...], ...] bắt đầu từ dạng đầu tiên */
 function evoStages(id) {
   let root = id, guard = 0;
   while (prevOf(root) && guard++ < 5) root = prevOf(root);
   const stages = [[{ id: root }]];
   for (let i = 0; i < 4; i++) {
-    const nx = stages[i].flatMap(x => nextOf(x.id).map(n => ({ ...n, from: x.id })));
+    const nx = stages[i].flatMap(x => nextOf(x.id).map(n => ({ ...n, from: x.id, st: i })));
     if (!nx.length) break;
     stages.push(nx);
   }
@@ -248,7 +271,7 @@ function evoHtml(s) {
   else if (nexts.length > 1) {
     const st = nexts.every(n => !(n.lv > 0)) ? ' — cần <b>1 Đá Tiến Hoá</b>' : '';
     how = `Có <b>${nexts.length} hướng tiến hoá</b>, được <b>chọn 1</b>${st}. Con nào hiện <b>???</b> thì soi được mới biết tên.`;
-  } else how = `Tiến hoá thành <b>${Dex.known(nexts[0].id) ? esc(nexts[0].name) : '???'}</b> khi ${nexts[0].lv > 0 ? `đạt <b>Lv.${nexts[0].lv}</b>` : 'dùng <b>1 Đá Tiến Hoá</b> (mua ở Cửa hàng)'}.`;
+  } else how = `Tiến hoá thành <b>${Dex.known(nexts[0].id) ? esc(nexts[0].name) : '???'}</b> khi ${nexts[0].lv > 0 ? `đạt <b>Lv.${nexts[0].lv}</b>` : `đạt <b>${condTxt(0, stageNow(s.id)).replace('+💎', '')}</b> và dùng <b>1 Đá Tiến Hoá</b> (mua ở Cửa hàng)`}.`;
   // con mình đang có: con nào đủ điều kiện?
   const R = window.PKM_RULES; let mineHtml = '';
   if (R && mine.length && nexts.length) {
@@ -258,13 +281,13 @@ function evoHtml(s) {
       ? `<button class="dx-evo-me ok" data-uid="${esc(rd.uid || '')}">✨ ${esc(rd.nickname || rd.name)} Lv.${rd.lv || 1} của bạn <b>tiến hoá được!</b> · Mở Túi</button>`
       : `<div class="dx-evo-me">Con của bạn: Lv.${best.lv || 1} — ${(() => {
           const lvs = nexts.filter(n => n.lv > 0).map(n => n.lv), need = lvs.length ? Math.min(...lvs) : 0, stones = Number(localStorage.getItem('pkm_evo_stones') || 0);
-          return need ? `cần <b>Lv.${need}</b> (còn ${Math.max(0, need - (best.lv || 1))} cấp)` : `cần <b>1 Đá Tiến Hoá</b> (bạn đang có ${stones})`;
+          const sl = STONE_LV[Math.min(stageNow(s.id), 1)]; return need ? `cần <b>Lv.${need}</b> (còn ${Math.max(0, need - (best.lv || 1))} cấp)` : `cần <b>Lv.${sl}</b> (còn ${Math.max(0, sl - (best.lv || 1))} cấp) + <b>1 Đá Tiến Hoá</b> (bạn đang có ${stones})`;
         })()}</div>`;
   }
   const item = x => {
     const k = Dex.known(x.id), sp = species(x.id), nm = k && sp ? sp.name : '???';
     return `<button class="dx-evo-it${x.id === s.id ? ' cur' : ''}${k ? '' : ' unk'}" data-id="${x.id}" ${k && x.id !== s.id ? '' : 'disabled'}>
-      ${x.lv !== undefined ? `<i>${condTxt(x.lv)}</i>` : ''}<img src="${PNG(x.id)}" alt="" loading="lazy"><b>${esc(nm)}</b></button>`;
+      ${x.lv !== undefined ? `<i>${condTxt(x.lv, x.st)}</i>` : ''}<img src="${PNG(x.id)}" alt="" loading="lazy"><b>${esc(nm)}</b></button>`;
   };
   const chain = stages.length > 1 ? `<div class="dx-evo-row">${stages.map((st, i) => (i ? '<span class="dx-evo-ar">➜</span>' : '') + `<div class="dx-evo-st${st.length > 1 ? ' br' : ''}">${st.length > 1 ? '<small>chọn 1</small>' : ''}${st.map(item).join('')}</div>`).join('')}</div>` : '';
   return `<div class="dx-evo"><div class="dx-evo-h">🧬 Tiến hoá · Evolution</div>${chain}<p>${how}</p>${mineHtml}</div>`;
@@ -285,6 +308,7 @@ function showCard(id, isNew) {
       <div class="dx-types">${s.types.map(t => `<span style="background:${TYPE_COLOR[t]}">${TYPE_VI[t]}</span>`).join('')}</div>
       <div class="dx-grid"><div><small>Cân nặng · Weight</small><b>${kgTxt(s.kg)} kg</b></div><div><small>Chiều cao · Height</small><b>${s.m} m</b></div></div>
       <div class="dx-mob">${mob.length ? mob.map(m => `<span>${m.ic} ${m.vi}</span>`).join('') : '<span class="off">🚶 Đi bên cạnh</span>'}</div>
+      <div class="dx-mob dx-area">${areasFor(s.id).map(A => `<span style="background:${A.color}22;color:#333">${A.icon} Vào được ${A.name}</span>`).join('') || '<span class="off">Chưa vào được vùng đặc thù nào</span>'}</div>
       <div class="dx-say"><button aria-label="Nghe lại">🔊</button><p>${esc(say.en)}<small>${esc(say.vi)}</small></p></div>
       ${evoHtml(s)}
       <div class="dx-btns"><button data-a="book">📖 Pokédex</button><button class="pri" data-a="ok">OK</button></div>

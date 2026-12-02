@@ -32,6 +32,8 @@ const SAVE_KEYS = [
     'pkm_evo_stones', 'pkm_lv_v2',
     // thời gian đã chơi 3D hôm nay (giới hạn PLAY_MINUTES) — gửi kèm, không tốn thêm lượt ghi
     't3d_playtime', 't3d_dex', 't3d_medals', 't3d_medal_sets',
+    // 01/12: đã xong bài hôm nay, Hoả Tiễn hôm nay, đồng hồ 4 phút, lượt trò chuyện / đào đồ / rương hôm nay
+    't3d_lesson_done', 't3d_today', 't3d_rocket_day', 't3d_fight_t', 't3d_buddy', 't3d_dig', 't3d_chest',
 ];
 window.savePkmProgressToFirebase = async function () {
     const name = localStorage.getItem('trainerName') || 'trainer';

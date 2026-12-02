@@ -260,7 +260,7 @@ export function slopeAt(x, z) {
 export function groundWalkable(x, z) {
   const h = heightAt(x, z);
   if (h < WATER_Y + 0.05) return false;
-  return slopeAt(x, z) < 0.95;
+  return slopeAt(x, z) < 1.25;          // 01/12: cho leo dốc thoải hơn (chỉ chặn vách dựng đứng)
 }
 export function biomeAt(x, z) { return BIOMES[sampleAt(x, z).biome]; }
 /** Độ cao ƯỚC LƯỢNG (không san đường, không cần dựng mảnh) — chỉ cho ảnh bản đồ toàn cảnh */

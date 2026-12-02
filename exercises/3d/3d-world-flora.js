@@ -266,6 +266,8 @@ class Pool {
 const floraCache = new Map();
 let EXCL = [];                     // vòng tròn không mọc cây/đá (quanh điểm nhấn các khu)
 export function setFloraExclusions(list) { EXCL = list; floraCache.clear(); }
+/** Xoá bộ nhớ đệm cây cỏ (sau khi đặt vùng đặc thù) */
+export function refreshFlora() { floraCache.clear(); }
 const excluded = (x, z) => EXCL.some(c => wrap(c.x - x) ** 2 + wrap(c.z - z) ** 2 < c.r * c.r);
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
 function pickKind(trees, r) {
@@ -288,6 +290,7 @@ export function chunkFlora(ci, cj) {
     const h = heightAt(x, z);
     if (h < WATER_Y + 0.3) continue;
     if (EXCL.length && excluded(x, z)) continue;
+    if (window.__t3dGrassSkip && window.__t3dGrassSkip(x, z)) continue;          // vùng đặc thù: không cây / đá tự nhiên
     const sl = slopeAt(x, z);
     // đá: hay nằm ở vách dốc
     const rockP = (B.rocks || 0.2) * 0.06 + smooth(0.5, 1.2, sl) * 0.35;

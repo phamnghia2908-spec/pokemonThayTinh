@@ -161,6 +161,11 @@ function buildParts(look) {
 }
 
 const LITE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** Tỉ lệ dáng (01/12): chân dài thêm LEG_UP m, đầu thu nhỏ HEAD_K */
+export const LEG_UP = 0.14, LEG_K = 1.3, HEAD_K = 0.9;
+/** 01/12 tối: thu nhỏ cả người (trẻ 10–13 tuổi ~1,25 m) để Pokémon cỡ vừa to gấp đôi người */
+export const CHAR_K = 0.82;
+const BAG_GEO = (() => { const g = new THREE.BoxGeometry(0.34, 0.36, 0.15); return g; })();
 const XRAY_MAT = new THREE.MeshBasicMaterial({ color: '#8fdcff', transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth });
 
 // ───────────────────────── Đồ cầm tay ─────────────────────────
@@ -193,24 +198,43 @@ const ACT_POSE = {
     } else { const k = 1 - sm(clamp01((t - 0.78) / 0.25)); p.by = -0.09 * k; p.bx = 0.2 * k; p.aLz = 0.5 * k; p.aRz = -0.5 * k; }
   },
   sit(p, t) {
-    p.by = -0.31; p.lLx = p.lRx = -1.45; p.lLz = 0.12; p.lRz = -0.12; p.bx = -0.05;
+    p.by = -0.31 - LEG_UP; p.lLx = p.lRx = -1.45; p.lLz = 0.12; p.lRz = -0.12; p.bx = -0.05;
     p.aLx = p.aRx = 0.45; p.aLz = 0.35; p.aRz = -0.35;
     p.hy = Math.sin(t * 0.6) * 0.5; p.hx = Math.sin(t * 0.9) * 0.05;
   },
   // cưỡi Pokémon (30/11): ngồi dạng chân, tay vịn phía trước, nhún nhẹ theo nhịp
   ride(p, t, c) {
     const bob = Math.sin(t * 9) * 0.03 * clamp01((c && c.speed || 0) / 1.5);
-    p.by = -0.31 + bob; p.lLx = p.lRx = -1.25; p.lLz = 0.55; p.lRz = -0.55; p.bx = 0.12;
-    p.aLx = p.aRx = -0.9; p.aLz = 0.25; p.aRz = -0.25; p.hx = -0.05;
+    const run = clamp01((c && c.speed || 0) / 2);
+    // 02/12: ngồi trên lưng, 2 chân ôm sát 2 bên sườn (không dạng ra ngoài), người cúi về trước,
+    // 2 tay duỗi XUỐNG chống lên lưng Pokémon phía trước (bám lưng, như cưỡi ngựa không yên)
+    p.by = -0.31 - LEG_UP + bob; p.lLx = p.lRx = -0.85; p.lLz = 0.34; p.lRz = -0.34; p.bx = 0.32 + run * 0.15;
+    p.aLx = p.aRx = -0.62 - run * 0.1; p.aLz = 0.3; p.aRz = -0.3; p.hx = -0.22 - run * 0.1;
   },
-  // bay: cúi người về trước, tay ôm cổ Pokémon
+  // cõng (02/12): bám sau lưng Pokémon đứng thẳng — 2 tay vòng lên vai, 2 chân quặp quanh hông, người áp sát
+  piggy(p, t, c) {
+    const run = clamp01((c && c.speed || 0) / 2);
+    p.by = -0.31 - LEG_UP; p.lLx = p.lRx = -1.15; p.lLz = 0.55; p.lRz = -0.55; p.bx = 0.14 + run * 0.06;
+    p.aLx = p.aRx = -2.35; p.aLz = 0.42; p.aRz = -0.42; p.hx = -0.1;
+  },
   fly(p, t) {
-    p.by = -0.31; p.lLx = p.lRx = -0.9; p.lLz = 0.6; p.lRz = -0.6; p.bx = 0.35;
-    p.aLx = p.aRx = -1.3; p.aLz = 0.35; p.aRz = -0.35; p.hx = -0.3 + Math.sin(t * 1.3) * 0.04;
+    // 02/12: ngồi giữa 2 cánh, cúi sát, 2 tay chống / bám lưng
+    p.by = -0.31 - LEG_UP; p.lLx = p.lRx = -0.9; p.lLz = 0.34; p.lRz = -0.34; p.bx = 0.42;
+    p.aLx = p.aRx = -0.7; p.aLz = 0.32; p.aRz = -0.32; p.hx = -0.32 + Math.sin(t * 1.3) * 0.04;
+  },
+  // bay rà (01/12): 2 tay giơ thẳng bám chân Pokémon phía trên, chân đung đưa
+  hang(p, t) {
+    p.aLx = p.aRx = -3.0; p.aLz = 0.18; p.aRz = -0.18; p.hx = -0.2;
+    p.lLx = Math.sin(t * 2.4) * 0.3; p.lRx = Math.sin(t * 2.4 + 0.8) * 0.3; p.bx = Math.sin(t * 2.4) * 0.05;
+  },
+  // bị Pokémon kéo chạy theo (01/12 tối): 2 tay nắm dây duỗi ra trước, người ngả ra sau một chút (chân vẫn chạy)
+  tow(p, t) {
+    p.aLx = p.aRx = -1.45; p.aLz = -0.28; p.aRz = 0.28; p.bx = -0.12; p.hx = 0.05 + Math.sin(t * 6) * 0.02; p.mouth = 0.4;
   },
   // ôm Pokémon nhỏ trước ngực
+  // ôm (01/12): 2 tay vòng ra trước ngực ôm lấy Pokémon, đầu cúi nhìn, đung đưa nhẹ
   hug(p, t) {
-    p.aLx = p.aRx = -1.15; p.aLz = -0.35; p.aRz = 0.35; p.hx = 0.12 + Math.sin(t * 1.7) * 0.03;
+    p.aLx = p.aRx = -1.35; p.aLz = -0.75; p.aRz = 0.75; p.hx = 0.22 + Math.sin(t * 1.7) * 0.03;
   },
   lie(p, t) {
     p.by = 0.3; p.bx = -Math.PI / 2; p.aLz = 1.25; p.aRz = -1.25; p.aLx = p.aRx = 0.2; p.lLz = 0.12; p.lRz = -0.12;
@@ -255,7 +279,7 @@ const ACT_POSE = {
   swim() { /* tính trong update (theo tốc độ) */ },
 };
 // hoạt động chỉ điều khiển 1 phần cơ thể (chân vẫn đi được): ôm Pokémon
-const PARTIAL = { hug: ['aLx', 'aLz', 'aRx', 'aRz', 'hx'] };
+const PARTIAL = { hug: ['aLx', 'aLz', 'aRx', 'aRz', 'hx'], tow: ['aLx', 'aLz', 'aRx', 'aRz', 'hx', 'bx', 'mouth'] };
 export const ACT_DUR = { jump: 1.05, wave: 2.25, pick: 2.3, eat: 2.6, throw: 0.95 };
 
 // ───────────────────────── Lớp nhân vật ─────────────────────────
@@ -264,7 +288,9 @@ export class Chibi {
   constructor(look, opts = {}) {
     this.opts = opts;
     this.group = new THREE.Group();            // đặt vị trí + hướng (rotation.y) từ bên ngoài
-    this.body = new THREE.Group(); this.group.add(this.body);
+    this.scaler = new THREE.Group(); this.scaler.scale.setScalar(CHAR_K); this.group.add(this.scaler);
+    this.group.userData.chibi = this;
+    this.body = new THREE.Group(); this.scaler.add(this.body);
     this.mat = opts.lite ? LITE_MAT : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, transparent: !!opts.xray });
     this.t = 0; this.phase = 0; this.blinkT = 2; this.blink = 0;
     this.act = null; this.actT = 0; this.actW = 0; this.prevAct = null; this.prevW = 0;
@@ -284,13 +310,20 @@ export class Chibi {
         if (this.opts.xray) { m.renderOrder = 15; const xr = new THREE.Mesh(geo, XRAY_MAT); xr.renderOrder = 14; pivot.add(xr); m.userData.xr = xr; }
         return { pivot, m };
       };
-      const torso = mk(g.torso, this.body);
-      const head = mk(g.head, this.body, 0, 1.03, 0);
+      // 01/12: dáng HUẤN LUYỆN VIÊN — chân dài hơn, đầu nhỏ lại một chút (bớt chibi), có ba lô
+      const torso = mk(g.torso, this.body, 0, LEG_UP, 0);
+      const head = mk(g.head, this.body, 0, 1.03 + LEG_UP, 0);
+      head.pivot.scale.setScalar(HEAD_K);
       const face = mk(g.face, head.pivot, 0, 0.33 - 0.02, 0.305);
       const mouth = mk(g.mouth, head.pivot, 0, 0.33 - 0.15, 0.315);
       face.m.castShadow = mouth.m.castShadow = false;
-      const aL = mk(g.arm, this.body, 0.255, 0.94, 0), aR = mk(g.arm, this.body, -0.255, 0.94, 0);
-      const lL = mk(g.leg, this.body, 0.105, 0.5, 0), lR = mk(g.leg, this.body, -0.105, 0.5, 0);
+      const aL = mk(g.arm, this.body, 0.255, 0.94 + LEG_UP, 0), aR = mk(g.arm, this.body, -0.255, 0.94 + LEG_UP, 0);
+      const lL = mk(g.leg, this.body, 0.105, 0.5 + LEG_UP, 0), lR = mk(g.leg, this.body, -0.105, 0.5 + LEG_UP, 0);
+      lL.pivot.scale.y = lR.pivot.scale.y = LEG_K;
+      // ba lô (màu theo áo phụ)
+      const bp = new THREE.Mesh(BAG_GEO, new THREE.MeshLambertMaterial({ color: (this.look.outfit && this.look.outfit.shirt2) || '#e0503a' }));
+      bp.position.set(0, 0.8 + LEG_UP, -0.2); bp.castShadow = this.opts.shadow !== false; torso.pivot.add(bp); bp.position.y -= LEG_UP;
+      this.backpack = bp;
       this.parts = { torso, head, face, mouth, aL, aR, lL, lR };
       this.hand = new THREE.Group(); this.hand.position.set(0, -0.4, 0.06); aR.pivot.add(this.hand);
     } else {
@@ -318,6 +351,14 @@ export class Chibi {
   stop() { if (this.act) this.play(null); }
   get busy() { return !!this.act; }
   setOpacity(o) { if (!this.opts.lite) { this.mat.opacity = o; this.mat.transparent = o < 1 || !!this.opts.xray; } }
+  /** 02/12: nhìn ngang lúc cưỡi / cõng → ẩn tay + chân phía xa camera (bị thân Pokémon che). side: 'L' | 'R' | null */
+  hideFar(side) {
+    if (!this.parts || this._far === side) return;
+    this._far = side;
+    const P = this.parts;
+    P.aL.pivot.visible = P.lL.pivot.visible = side !== 'L';
+    P.aR.pivot.visible = P.lR.pivot.visible = side !== 'R';
+  }
   setXray(on) { if (!this.parts) return; Object.values(this.parts).forEach(p => { if (p.m.userData.xr) p.m.userData.xr.visible = on; }); }
 
   /** speed: m/s đang di chuyển; swimming: đang ở dưới nước */

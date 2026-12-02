@@ -39,6 +39,7 @@ export class DuoBattle extends Battle {
   // ── sân: cặp chính như trận thường, cặp thứ 2 đứng lệch sang bên ──
   stage() {
     super.stage();
+    this.placeCrew();
     if (!this.duo) return;
     const hAt = (x, z) => (this.world ? Math.max(this.world.heightAt(x, z), this.world.waterY ?? -1e9) : 0);
     const ok = v => !this.world || this.world.isWalkable(v.x, v.z) || hAt(v.x, v.z) <= (this.world.waterY ?? -1e9) + 0.01;
@@ -64,8 +65,42 @@ export class DuoBattle extends Battle {
     C.focus.addScaledVector(this.G.s, 0.5 * this.G.SP);
     C.distGoal *= 1.22;
   }
+  /** Người của đội NPC (Hoả Tiễn: 2 người + Meowth · Hội quán: chủ hội quán) đứng SAU Pokémon của họ, nhìn về phía mình */
+  placeCrew() {
+    const crew = this.crew || [];
+    if (!crew.length) return;
+    const d = this.dir, side = V(-d.z, 0, d.x);
+    const back = V().copy(this.wild.pos).addScaledVector(d, 1.8 + (this.wild.p.width || 1) * 0.5);   // phía SAU Pokémon của họ (xa mình)
+    const hAt = (x, z) => (this.world ? Math.max(this.world.heightAt(x, z), this.world.waterY ?? -1e9) : 0);
+    const offs = crew.length === 1 ? [0.9] : [-1.0, 1.0, 2.6];
+    crew.forEach((c, i) => {
+      const g = c.group, p = V().copy(back).addScaledVector(side, offs[i] ?? 0);
+      if (!g.parent) Core.scene.add(g);           // bản đồ đã dọn NPC đi lúc vào trận → thêm lại
+      if (this.duo && this.G) p.addScaledVector(this.G.s, this.G.SP * 0.5);
+      p.y = hAt(p.x, p.z);
+      g.position.copy(p); g.visible = true;
+      g.rotation.y = Math.atan2(-d.x, -d.z);
+      if (c.faceToward) c.faceToward(this.leadHome.x, this.leadHome.z);
+    });
+    this._crewT = 1.5;
+  }
+  /** Làm trò bên ngoài sân: vẫy tay, nhảy, nhảy múa, Meowth nhún nhảy · mình đánh trúng → nhảy dựng lên tức tối */
+  crewTick(dt) {
+    const crew = this.crew || [];
+    if (!crew.length) return;
+    crew.forEach(c => { if (c.update && c.play) c.update(dt, 0, false); });
+    this._crewT -= dt;
+    if (this._crewT > 0) return;
+    this._crewT = 1.8 + Math.random() * 2.2;
+    const c = crew[Math.floor(Math.random() * crew.length)];
+    if (c.play) c.play(['wave', 'jump', 'dance', 'jump', 'sing'][Math.floor(Math.random() * 5)]);
+    else if (c.squash) {
+      const p = c; tween(0.6, k => { p.body.position.y = Math.abs(Math.sin(k * Math.PI * 2)) * 0.35; }).then(() => { p.body.position.y = 0; });
+    }
+  }
   battleTick(dt) {
     super.battleTick(dt);
+    this.crewTick(dt);
     if (this.ended || !this.duo) return;
     this.ally.sprite.setView('back', this.lead.flip);
     this.e1.setView('front', this.wild.p.flip);
@@ -75,9 +110,9 @@ export class DuoBattle extends Battle {
   async setupUI() {
     await super.setupUI();
     const N = this.npc, cls = parseInt(this.classNum || '2', 10) || 2;
-    // cấp đối thủ ~ giữa các bài của lớp; cần 5 lượt đúng để hạ mỗi con
+    // cấp đối thủ ~ giữa các bài của lớp; mỗi con cần `hits` đòn đủ lực (mặc định 5)
     this.level = 8 + (cls - 2) * 12 + Math.floor(Math.random() * 4);
-    this.hits = 5; this.turnsToKO = this.hits + 6;
+    this.hits = this.needHits || 5; this.turnsToKO = this.hits + 6;      // needHits: Hội quán 9 → ~7–8 lượt đúng mới thắng
     const mk = async (sp) => {
       const info = await pokeInfo(sp.id);
       const bh = (info.stats && info.stats.hp) || 60;
@@ -158,6 +193,7 @@ export class DuoBattle extends Battle {
     if (this.ended || this._resolving) return;
     this._resolving = true;
     document.body.classList.add('bt-busy');
+    await this.settle();
     this.total++; if (correct) { this.correct++; this.streak = (this.streak || 0) + 1; } else { this.wrong++; this.streak = 0; }
     this.updateStats();
     await wait(0.3);

@@ -11,7 +11,8 @@
  *  - Không có mạng / bị chặn → game vẫn chơi một mình bình thường.
  */
 import { addAura } from './3d-aura.js';
-import { MOUNT_ACTS, placeMounted, releaseLead, FLY_H } from './3d-mount.js';
+import { MOUNT_ACTS, placeMounted, releaseLead, poseOf, FLY_H, GLIDE_H } from './3d-mount.js';
+import { isUpright } from './3d-data-shape.js';
 import { THREE, Core } from './3d-core.js';
 import { PkmSprite } from './3d-sprites.js';
 import { playSkill, popText, glow, tween } from './3d-skill.js';
@@ -112,7 +113,8 @@ class Remote {
   /** Bạn ấy làm hoạt động (null = thôi) */
   setAct(a) {
     if (MOUNT_ACTS[this.act] && !MOUNT_ACTS[a]) releaseLead(this.lead);
-    this.act = a; this.char.play(a === 'surf' ? 'ride' : a === 'shoulder' ? null : a);
+    this.act = a; this.char.play(MOUNT_ACTS[a] ? poseOf(a, !!this.lead && isUpright(this.lead.id)) : a);
+    if (!MOUNT_ACTS[a]) this.char.hideFar(null);
   }
   setLook(l) { if (!l) return; this.char.setLook(l); dressChibi(this.char, gearFromLook(l.eq), true); }
   update(dt, show, showLead) {
@@ -133,7 +135,7 @@ class Remote {
     this.lastPos.copy(this.pos);
     if (show) {
       const swim = this.act === 'swim' && this.ctx.waterY != null && this.ctx.heightAt(this.pos.x, this.pos.z) < this.ctx.waterY - 0.1;
-      const seated = this.act === 'ride' || this.act === 'surf' || this.act === 'fly';
+      const seated = this.act === 'ride' || this.act === 'surf' || this.act === 'fly' || this.act === 'glide';
       this.char.update(dt, seated ? 0 : Math.min(sp, 7), swim);
       const e = LOOP_EMO[this.act];
       if (e && this.ctx.fxAllowed()) { this.emoT -= dt; if (this.emoT <= 0) { this.emoT = e[1]; emote(Core.scene, V(this.pos.x, this.group.position.y + e[2], this.pos.z), e[0], 0.32); } }
@@ -159,8 +161,9 @@ class Remote {
       // bạn ấy đang cưỡi / lướt nước / bay / ôm (3d-mount.js)
       if (MOUNT_ACTS[this.act] && !this.ghost) {
         const g = H(this.pos.x, this.pos.z), wy = this.ctx.waterY ?? -0.55;
-        this.flyAlt = this.act === 'fly' ? (this.flyAlt || 0) + (FLY_H - (this.flyAlt || 0)) * Math.min(1, dt * 1.6) : 0;
-        const base = this.act === 'fly' ? Math.max(g, wy) + this.flyAlt : this.act === 'surf' ? Math.max(g, wy) : g;
+        const fh = this.act === 'fly' ? FLY_H : this.act === 'glide' ? GLIDE_H : 0;
+        this.flyAlt = fh ? (this.flyAlt || 0) + (fh - (this.flyAlt || 0)) * Math.min(1, dt * 1.6) : 0;
+        const base = fh ? Math.max(g, wy) + this.flyAlt : this.act === 'surf' ? Math.max(g, wy) : g;
         placeMounted(this.act, this.group, this.lead, this.pos.x, this.pos.z, base, this.ry);
         this.leadPos.set(this.pos.x, base, this.pos.z);
       }
@@ -375,7 +378,7 @@ export const Online = {
   act(a) { if (a === this._act) return; this._act = a; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:act', { a: a || null }); },
   setLook(l) { this.look = l; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:look', l); },
   avatar(pkmId) { this.pkmId = pkmId; const s = this.socket; if (s && s.connected && this.sid) s.emit('w3:avatar', { pkmId }); },
-  challenge(r) { const s = this.socket; if (s && s.connected) s.emit('challenge:send', { toPlayerId: r.playerId, message: 'Đấu 1 vs 1 trên bản đồ 3D nhé!' }); },
+  challenge(r) { if (window.__t3dGate && window.__t3dGate('thách đấu bạn')) return; const s = this.socket; if (s && s.connected) s.emit('challenge:send', { toPlayerId: r.playerId, message: 'Đấu 1 vs 1 trên bản đồ 3D nhé!' }); },
 
   // ── thẻ thông tin khi chạm vào bạn khác ──
   showCard(r) {
@@ -393,6 +396,8 @@ export const Online = {
   },
   // ── popup nhận lời mời (10 giây như server) ──
   showIncoming(d) {
+    // chưa xong bài hôm nay → tự từ chối, nhắc làm bài
+    if (window.__t3dLocked && window.__t3dLocked()) { this.socket?.emit('challenge:decline'); this.emit('toast', `⚔️ ${d.fromName} thách đấu — làm xong bài hôm nay rồi mới nhận đấu được nhé!`); return; }
     let c = $('ol-inc');
     if (!c) { c = document.createElement('div'); c.id = 'ol-inc'; document.body.appendChild(c); }
     let left = 10;

@@ -109,7 +109,8 @@ export const Coop = {
     this.partnerKey = m.key;
     const id = Date.now() % 1e9, secs = quick ? INV_SECS_QUICK : INV_SECS;
     const kindTxt = w.isBoss ? 'Trùm' : w.kind === 'lesson' ? `Bài ${w.node?.code || ''}` : `${'★'.repeat(w.stars || 1)} hoang dã`;
-    this.send({ k: 'inv', id, wid: w.p.id, ename: w.ename || '', kind: kindTxt, quick: !!quick, secs });
+    const les = w.kind === 'lesson' && !w.isBoss;        // trận bài học: bạn chưa xong bài hôm nay vẫn vào được
+    this.send({ k: 'inv', id, wid: w.p.id, ename: w.ename || '', kind: kindTxt, quick: !!quick, secs, les });
     let c = $('coop-wait');
     if (!c) { c = document.createElement('div'); c.id = 'coop-wait'; document.body.appendChild(c); }
     c.innerHTML = `<div class="ci-top"><img src="${IMG(w.p.id)}" alt=""><div><b>⚔️ Đang mời ${esc(m.name)} vào đánh cùng…</b><small>Còn <span id="cw-n">${secs}</span> giây · ${esc(kindTxt)}</small></div></div>
@@ -123,7 +124,8 @@ export const Coop = {
     clearInterval(iv); c.classList.remove('show');
     if (r && r.k === 'acc') { this.ctx.toast(`🤝 ${m.name} vào đánh cùng!`); return { role: 'host', id, partner: r, key: m.key, name: m.name }; }
     this.send({ k: 'cancel', id });
-    if (r && r.k === 'dec') this.ctx.toast(r.why === 'busy' ? `${m.name} đang bận — bạn đánh một mình nhé.` : `${m.name} chưa vào lúc này — bạn đánh một mình nhé.`);
+    if (r && r.k === 'dec') this.ctx.toast(r.why === 'busy' ? `${m.name} đang bận — bạn đánh một mình nhé.` : r.why === 'lesson' ? `${m.name} chưa xong bài hôm nay nên chưa đánh cùng được — bạn đánh một mình nhé.` : `${m.name} chưa vào lúc này — bạn đánh một mình nhé.`);
+    else if (!r) this.ctx.toast(`${m.name} chưa trả lời — bạn đánh một mình nhé.`);
     this.partnerKey = null;
     return null;
   },
@@ -131,8 +133,10 @@ export const Coop = {
   // ── KHÁCH: hộp lời mời ──
   showInvite(d) {
     const { S, Online, Party } = this.ctx;
-    const busy = S.battle || S.ask || S.swapping || document.body.classList.contains('in-battle');
+    // đang hiện thẻ hỏi (Đánh không? / nhắc bài…) KHÔNG tính là bận — vào trận thì thẻ tự đóng
+    const busy = S.battle || S.swapping || document.body.classList.contains('in-battle') || document.body.classList.contains('house-open');
     if (!Party.isMember(d.fromKey) || busy) { Online.coop({ k: 'dec', id: d.id, why: 'busy', toKey: d.fromKey }); return; }
+    if (!d.les && this.ctx.locked && this.ctx.locked()) { Online.coop({ k: 'dec', id: d.id, why: 'lesson', toKey: d.fromKey }); this.ctx.toast(`${d.fromName} mời đánh cùng — bạn làm xong bài hôm nay trước đã nhé!`); return; }
     let c = $('coop-inv');
     if (!c) { c = document.createElement('div'); c.id = 'coop-inv'; document.body.appendChild(c); }
     clearTimeout(this._invT);
@@ -149,6 +153,7 @@ export const Coop = {
     $('ci-yes').onclick = async () => {
       close();
       if (S.battle) return;
+      this.ctx.hideAsk && this.ctx.hideAsk();
       this.reset();
       this.partnerKey = d.fromKey;
       S.battle = { pending: true };                          // giữ chỗ: không bị quái khác vồ trong lúc chờ
@@ -362,6 +367,7 @@ export class CoopBattle extends Battle {
       this.setNext(`Trả lời đúng → <b style="color:#ffcb05">chọn chiêu</b> · 🤝 ${esc(this.co.name)} cũng đang trả lời`);
       window.QuizManager.ask(async ok => {
         document.body.classList.add('bt-busy');
+        await this.settle();
         if (!this.isMini) window.PkmScore?.recordAnswer(ok);
         this.total++; if (ok) { this.correct++; this.streak = (this.streak || 0) + 1; } else { this.wrong++; this.streak = 0; }
         this.updateStats();

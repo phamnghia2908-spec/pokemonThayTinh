@@ -51,7 +51,12 @@
   }
 
   // ───────── Tiến hoá ─────────
-  const evoList = id => ((window.PKM_EVO || {})[id] || []).map(([to, name, lv]) => ({ id: to, name, lv, stone: !lv }));
+  // 01/12: tiến hoá bằng ĐÁ (và thân thiết) cũng cần ĐỦ CẤP: từ dạng đầu Lv.16, từ dạng giữa Lv.32
+  //  (trước đây chỉ cần có đá → Pichu Lv.1 tiến hoá liền 2 lần thành Raichu)
+  const STONE_LV = [16, 32];
+  const stageOf = id => { let n = 0, cur = Number(id), g = 0; const E = window.PKM_EVO || {};
+    while (g++ < 6) { const from = Object.keys(E).find(k => (E[k] || []).some(o => o[0] === cur)); if (!from) break; n++; cur = Number(from); } return n; };
+  const evoList = id => { const st = stageOf(id); return ((window.PKM_EVO || {})[id] || []).map(([to, name, lv]) => ({ id: to, name, lv: lv || STONE_LV[Math.min(st, 1)], stone: !lv })); };
   /**
    * Trạng thái tiến hoá của 1 Pokémon:
    *  { final, options: [{id,name,lv,stone,ready}], ready: [...], text }  — text là câu hướng dẫn cho người chơi.
@@ -60,8 +65,8 @@
     const opts = evoList(pk.id);
     if (!opts.length) return { final: true, options: [], ready: [], text: `${pk.name} đã ở dạng tiến hoá cuối cùng.` };
     const lv = pk.lv || 1, stones = num(K.stones);
-    opts.forEach(o => { o.ready = o.stone ? stones > 0 : lv >= o.lv; });
-    const parts = opts.map(o => o.stone ? `${o.name}: cần 1 Đá Tiến Hoá` : `${o.name}: lên Lv.${o.lv}`);
+    opts.forEach(o => { o.ready = lv >= o.lv && (!o.stone || stones > 0); });
+    const parts = opts.map(o => o.stone ? `${o.name}: Lv.${o.lv} + 1 Đá Tiến Hoá` : `${o.name}: lên Lv.${o.lv}`);
     const uniq = [...new Set(parts)];
     return { final: false, options: opts, ready: opts.filter(o => o.ready), text: uniq.length > 3 ? `Có ${opts.length} dạng tiến hoá — cần 1 Đá Tiến Hoá, được chọn dạng muốn.` : uniq.join(' · ') };
   }

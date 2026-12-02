@@ -16,6 +16,7 @@ import { Sfx } from './3d-sound.js';
 import { tween, wait, glow, sparkBurst, dust, popText, FXU } from './3d-skill.js';
 import { wildInfo } from './3d-wildlife.js';
 import { itemOf, getEquipped } from './3d-data-gear.js';
+import { slotCount, toNextSlot, baseRecord } from './3d-bagrules.js';
 
 const { ease } = FXU;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -26,7 +27,8 @@ const RATE = [0, 0.70, 0.50, 0.30, 0.15, 0.06];
 const COST = [0, 10, 15, 25, 35, 50];
 const FLEE = [0, 0.05, 0.10, 0.15, 0.25, 0.35];
 export const MAX_THROWS = 3;
-export const BAG_MAX = 10;
+/** Số ô Túi: 3 + 1 ô cho mỗi 15 bài đã qua (3d-bagrules.js) */
+export const bagMax = () => slotCount();
 
 const getDV = () => parseInt(localStorage.getItem('pkm_global_dv'), 10) || 0;
 const getInv = () => { try { return JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { return []; } };
@@ -72,7 +74,8 @@ export async function catchCheck(id, { perfect, diff } = {}) {
   let spec;
   try { spec = await species(id); } catch (e) { return { ...base, ok: false, reason: 'Không tải được dữ liệu loài — kiểm tra mạng.' }; }
   const inv = getInv();
-  if (inv.length >= BAG_MAX) return { ...base, spec, ok: false, reason: `Túi đã đầy ${BAG_MAX}/${BAG_MAX} con — thả bớt 1 con mới bắt được.` };
+  const M = slotCount();
+  if (inv.length >= M) return { ...base, spec, ok: false, reason: `Túi đã đầy ${inv.length}/${M} ô — thả bớt 1 con, hoặc qua thêm ${toNextSlot()} bài để mở ô mới.` };
   // trùng dòng tiến hoá? (con cũ thiếu evolution_url thì tra lại theo id)
   for (const p of inv) {
     let url = p.evolution_url;
@@ -89,24 +92,27 @@ export function spendDV(n) {
   return dv;
 }
 
-/** Cho Pokémon vào túi — đúng định dạng pkm_egg.js, cấp 1 */
+/** Cho Pokémon vào túi — luật 01/12: luôn về DẠNG ĐẦU TIÊN, Lv.1 (bắt Charizard → Charmander Lv.1) */
 export async function addCaught(id, chk) {
   const { info, spec, stars } = chk;
   const st = info.stats || {};
   const name = (spec.name || info.name || 'pokemon');
-  const rec = {
-    uid: name + '_' + Date.now(),
-    id: Number(id),
-    name: name.charAt(0).toUpperCase() + name.slice(1),
+  const caughtAs = name.charAt(0).toUpperCase() + name.slice(1);
+  let b = null;
+  try { b = await baseRecord(id); } catch (e) { /* mạng lỗi → giữ loài vừa bắt, lần sau tự chuyển */ }
+  const rec = b ? {
+    uid: b.name.toLowerCase() + '_' + Date.now(), id: b.id, name: b.name,
+    lv: 1, exp: 0, inTeam: false, position: null,
+    type: b.type, baseStats: b.baseStats, height: b.height, gen: 1, stars: b.stars,
+    caughtIn3D: true, v3: true, caughtAs,
+  } : {
+    uid: name + '_' + Date.now(), id: Number(id), name: caughtAs,
     lv: 1, exp: 0, inTeam: false, position: null,
     type: info.type || 'normal',
     baseStats: { hp: st.hp ?? 50, atk: st.attack ?? 50, def: st.defense ?? 50, sAtk: st['special-attack'] ?? 50 },
-    evolution_url: spec.evolution_url,
-    height: info.height || 10,
-    gen: 1,
-    stars,
+    evolution_url: spec.evolution_url, height: info.height || 10, gen: 1, stars,
     nextEvo: await nextEvoName(spec.evolution_url, spec.name),
-    caughtIn3D: true,
+    caughtIn3D: true, caughtAs,
   };
   const inv = getInv();
   inv.push(rec);
