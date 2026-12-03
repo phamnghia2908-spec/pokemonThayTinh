@@ -13,6 +13,7 @@
  */
 import { THREE, Core, shake, worldToScreen } from './3d-core.js';
 import { Sfx } from './3d-sound.js';
+import { SKILL_TIMING } from './3d-skill-timing.js';
 
 // ───────────────────────── Màu theo hệ ─────────────────────────
 export const TYPE_COLORS = {
@@ -23,15 +24,16 @@ export const TYPE_COLORS = {
   rock:     ['#c9a85a', '#efd9a0'], ghost:    ['#7a5ae6', '#c4b0ff'], dragon:  ['#6a5aff', '#b0a6ff'],
   dark:     ['#7a5a4a', '#c9a68a'], steel:    ['#a8b8c8', '#e8f0f8'], fairy:   ['#ff9ad6', '#ffd6ef'],
 };
-export const typeColors = t => (TYPE_COLORS[t] || TYPE_COLORS.normal).map(c => new THREE.Color(c));
+// 03/12: đang chạy chiêu của con có DẤU ẤN đổi màu → dùng bảng màu dấu ấn (3d-mark.js)
+export const typeColors = t => markColors() || (TYPE_COLORS[t] || TYPE_COLORS.normal).map(c => new THREE.Color(c));
 
 /** 5 chiêu dùng chung (thứ tự hiển thị trong bảng chọn) */
 export const SKILL_LIST = [
-  { id: 'tackle',  name: 'Lao Húc',          short: 'Cận chiến' },
-  { id: 'orb',     name: 'Cầu Năng Lượng',   short: 'Bắn xa' },
-  { id: 'thunder', name: 'Sấm Sét Liên Hoàn', short: 'Đánh liên tục' },
-  { id: 'tornado', name: 'Lốc Xoáy',         short: 'Cuốn & quật' },
-  { id: 'sigil',   name: 'Ấn Trận',          short: 'Cột sáng' },
+  { id: 'tackle',  name: 'Liên Hoàn Kích',       short: '3 đòn liên tiếp' },
+  { id: 'orb',     name: 'Xé Gió Chéo',          short: 'Lao xuyên, chém X' },
+  { id: 'thunder', name: 'Bổ Nhào Trời',         short: 'Bật cao, bổ xuống' },
+  { id: 'tornado', name: 'Xoáy Lốc Công',        short: 'Xoáy 5 cú, nện' },
+  { id: 'sigil',   name: 'Cột Sáng Thăng Thiên', short: 'Móc hất + cột sáng' },
 ];
 // tên tiếng Anh + tên Việt phụ (bảng SKILL_EN ở 3d-data-skills.js)
 SKILL_LIST.forEach(k => { const e = SKILL_EN[k.id]; if (e) { k.name = e[0]; k.vi = e[1]; k.short = e[1]; } });
@@ -213,7 +215,28 @@ export function emit(o) {
   }
 }
 
+// ── 02/12 tối: NHỊP CHIÊU (3d-skill-timing.js) — làm chậm theo giai đoạn: lấy đà / bay / KHỰNG lúc trúng / chậm sau trúng / tan
+const FXT = { on: false, tok: 0, t: 0, hit: -1, after: 0, c: null };
+const TIM_OVR = (() => { try { return JSON.parse(localStorage.getItem('t3d_skill_timing_test') || 'null'); } catch (e) { return null; } })();
+if (TIM_OVR) Object.assign(SKILL_TIMING, TIM_OVR);           // nick thử đang chỉnh trong 🧪 → dùng số đang chỉnh trên máy này
+export function timingFor(name) {
+  const tier = /_(light|medium|heavy|mega)$/.exec(name || '');
+  const base = SKILL_TIMING[tier ? tier[1] : 'shared'] || SKILL_TIMING.shared;
+  return { ...base, ...((SKILL_TIMING.rieng || {})[name] || {}) };
+}
+function fxScale(rdt) {
+  if (!FXT.on || !FXT.c) return 1;
+  const c = FXT.c, sp = SKILL_TIMING.speed || 1;
+  FXT.t += rdt;
+  if (FXT.hit < 0) return 1 / ((FXT.t < 0.3 ? c.start : c.travel) * sp);
+  const since = FXT.t - FXT.hit;
+  if (since < (c.hitstop || 0)) return 0;                          // khựng hình
+  const f = FXT.after < (c.impactTime || 0.5) ? c.impact : c.end;
+  const k = 1 / (f * sp); FXT.after += rdt * k;
+  return k;
+}
 function updateFX(dt) {
+  dt *= fxScale(dt);
   // hạt
   const h = Core.renderer.domElement.height;
   P.mat.uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2)));
@@ -304,8 +327,28 @@ export function shockRing(pos, color, from = 0.3, to = 3, life = 0.45, ground = 
 
 /** Tia lửa toả ra */
 export function sparkBurst(pos, cols, n = 40, power = 1) {
+  glyphBurst(pos, Math.min(14, Math.round(n / 5)), power);   // 03/12: hoạ tiết dấu ấn (nếu có)
   emit({ pos, count: n, speed: [3 * power, 8 * power], colors: [...cols, new THREE.Color('#ffffff')], life: [0.25, 0.6], size: [0.35 * power, 0], gravity: 6, drag: 3 });
   emit({ pos, count: Math.round(n / 2), speed: [0.5, 2], colors: cols, life: [0.4, 0.8], size: [0.9 * power, 0.1], drag: 2, spread: 0.2 });
+}
+/** 03/12: DẤU ẤN — hoạ tiết bay ra (sao, tim, lá…) theo dấu ấn của con đang ra chiêu */
+export function glyphBurst(pos, n = 8, power = 1) {
+  const m = fxMark(); if (!m || !m.pat || m.pat === 'none' || !inited) return;
+  const map = patTex(m.pat); if (!map) return;
+  const cols = markColors() || [new THREE.Color('#ffffff')];
+  for (let i = 0; i < n; i++) {
+    const mat = new THREE.SpriteMaterial({ map, color: m.pat === 'rainbow' ? 0xffffff : cols[i % cols.length], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 });
+    const sp = new THREE.Sprite(mat); sp.renderOrder = 21;
+    sp.position.copy(pos); Core.scene.add(sp);
+    const a = Math.random() * Math.PI * 2, up = 0.6 + Math.random() * 1.6, sp0 = (1.2 + Math.random() * 2.2) * power;
+    const v = new THREE.Vector3(Math.cos(a) * sp0, up * power + 1.2, Math.sin(a) * sp0), sz = (0.22 + Math.random() * 0.22) * Math.max(0.8, power), spin = (Math.random() - 0.5) * 6;
+    tween(0.8 + Math.random() * 0.5, (k, dt) => {
+      v.y -= 3.2 * (dt || 0.016); sp.position.addScaledVector(v, dt || 0.016);
+      mat.rotation += spin * (dt || 0.016);
+      const s2 = sz * (k < 0.2 ? k / 0.2 : 1); sp.scale.set(s2, s2, 1);
+      mat.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+    }).then(() => { Core.scene.remove(sp); mat.dispose(); });
+  }
 }
 /** Bụi dưới chân */
 export function dust(pos, n = 12) {
@@ -702,6 +745,7 @@ function bolt(from, to, color, p = 1) {
  */
 export { SKILL_FILES as SKILL_PACKS } from './3d-data-skills.js';
 import { SKILL_FILES, SKILL_EN, TIER_LABEL } from './3d-data-skills.js';
+import { markColors, fxMark, setFxMark, patTex, sigilTex } from './3d-mark.js';
 export const TYPE_SKILLS = {};          // type → [{id,name,short,tier,icon}]
 export function registerSkill(id, meta, fn) {
   SKILLS[id] = fn;
@@ -732,7 +776,7 @@ export async function loadTypeSkills(type) {
 }
 
 /** Bộ công cụ cho các gói chiêu (không cần sửa file này khi thêm chiêu) */
-export const FXU = { ease, stepForward, knockback, dirFlat, removeObj, canvasTex, additive, bolt, stripeTex, textures: () => textures() };
+export const FXU = { ease, stepForward, knockback, dirFlat, removeObj, canvasTex, additive, bolt, stripeTex, textures: () => textures(), sigil: () => sigilTex(fxMark()?.sig) || textures().sigil, mark: () => fxMark() };
 
 /** Chạy 1 chiêu theo tên. Trả Promise khi hiệu ứng xong. */
 /** Đọc tên chiêu tiếng Anh. 2 chiêu ra sát nhau (đánh nhanh) thì đọc nối tiếp, không cắt nhau. */
@@ -747,6 +791,14 @@ export function playSkill(name, ctx) {
   sayName(SKILLS[name] ? name : 'tackle');
   let hit = false;
   const onImpact = ctx.onImpact;
-  ctx.onImpact = () => { if (hit) return; hit = true; onImpact && onImpact(); };
-  return fn(ctx).catch(e => { console.error('[3D skill]', e); if (!ctx.missed) ctx.onImpact(); });
+  // nhịp chiêu: đánh nhanh (ctx.fast) giữ tốc độ gốc
+  const tok = ++FXT.tok;
+  setFxMark(ctx.mark || null);   // 03/12: dấu ấn chiêu của con đang ra đòn
+  Object.assign(FXT, { on: !ctx.fast, t: 0, hit: -1, after: 0, c: ctx.fast ? null : timingFor(name) });
+  ctx.onImpact = () => { if (hit) return; hit = true; if (FXT.tok === tok) { FXT.hit = FXT.t; FXT.after = 0; } onImpact && onImpact(); };
+  const end = () => { if (FXT.tok === tok) { FXT.on = false; setFxMark(null); } };
+  return fn(ctx).then(r => { end(); return r; }, e => { end(); console.error('[3D skill]', e); if (!ctx.missed) ctx.onImpact(); });
 }
+
+// Chiêu cận chiến (02/12) thay 5 chiêu chung — nạp sau để tránh vòng import
+import('./3d-skill-melee.js').catch(e => console.error('[melee]', e));

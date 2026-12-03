@@ -198,7 +198,7 @@ async function cast(idx) {
     const atk = swap ? B : A, tgt = swap ? A : B;
     const t0 = performance.now();
     await playSkill(k.id, {
-      attacker: atk, target: tgt, type, missed: $('miss').checked, power: +$('pw').value,
+      attacker: atk, target: tgt, type, missed: $('miss').checked, power: +$('pw').value, mark: window.__mark || null,
       onImpact: () => { popText(tgt.worldTop(new THREE.Vector3()), String(20 + Math.round(Math.random() * 30)), 'hurt'); tgt.flash('hurt', 0.2); },
     });
     $('info').textContent = `${((performance.now() - t0) / 1000).toFixed(2)} s · ${Core.renderer.info.render.calls} draw`;

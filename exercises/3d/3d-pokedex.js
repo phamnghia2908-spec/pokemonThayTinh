@@ -304,7 +304,7 @@ function showCard(id, isNew) {
       <img src="${ART(s.id)}" alt="" onerror="this.src='${PNG(s.id)}'"></div>
     <div class="dx-body">
       <h2 class="dx-name">${esc(s.name)}</h2>
-      <div class="dx-stars">${'★'.repeat(s.stars)}<span style="color:#d5dbe6">${'★'.repeat(5 - s.stars)}</span>${s.legend ? ' <small style="color:#d6339b;font-weight:900;font-size:13px">HUYỀN THOẠI</small>' : ''}</div>
+      <div class="dx-stars">${'★'.repeat(s.stars)}<span style="color:#d5dbe6">${'★'.repeat(Math.max(0, 5 - s.stars))}</span>${s.legend ? ' <small style="color:#d6339b;font-weight:900;font-size:13px">HUYỀN THOẠI</small>' : ''}</div>
       <div class="dx-types">${s.types.map(t => `<span style="background:${TYPE_COLOR[t]}">${TYPE_VI[t]}</span>`).join('')}</div>
       <div class="dx-grid"><div><small>Cân nặng · Weight</small><b>${kgTxt(s.kg)} kg</b></div><div><small>Chiều cao · Height</small><b>${s.m} m</b></div></div>
       <div class="dx-mob">${mob.length ? mob.map(m => `<span>${m.ic} ${m.vi}</span>`).join('') : '<span class="off">🚶 Đi bên cạnh</span>'}</div>

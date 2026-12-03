@@ -15,7 +15,7 @@ import { species } from './3d-data-species.js';
 import { wildInfo } from './3d-wildlife.js';
 import { testSlots } from './3d-tester.js';
 
-export const SLOT_BASE = 3;
+export const SLOT_BASE = 4;
 export const SLOT_PER = 15;
 const CATCH_COST = [0, 10, 15, 25, 35, 50];
 
@@ -103,7 +103,7 @@ export async function migrateBag() {
 }
 
 /** DV nhận khi buộc thả do thiếu ô = đúng giá bóng theo sao */
-export const overflowRefund = pk => CATCH_COST[Math.max(1, Math.min(5, pk.stars || 1))] || 10;
+export const overflowRefund = pk => CATCH_COST[Math.max(1, Math.min(6, pk.stars || 1))] || 10;
 /** Giữ lại các con có uid trong keep, thả phần còn lại (đền bù DV) → { released, dv } */
 export function keepOnly(keep) {
   const inv = readInv(), set = new Set(keep);

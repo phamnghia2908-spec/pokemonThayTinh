@@ -41,11 +41,11 @@ export const TIER_LABEL = { light: 'nhẹ', medium: 'vừa', heavy: 'nặng', me
  */
 export const SKILL_EN = {
   // 5 chiêu chung
-  tackle: ['Tackle', 'Lao Húc'],
-  orb: ['Energy Ball', 'Cầu Năng Lượng'],
-  thunder: ['Thunder', 'Sấm Sét Liên Hoàn'],
-  tornado: ['Twister', 'Lốc Xoáy'],
-  sigil: ['Light Pillar', 'Ấn Trận'],
+  tackle: ['Combo Strike', 'Liên Hoàn Kích'],
+  orb: ['Cross Slash', 'Xé Gió Chéo'],
+  thunder: ['Sky Drop', 'Bổ Nhào Trời'],
+  tornado: ['Spin Rush', 'Xoáy Lốc Công'],
+  sigil: ['Pillar Uppercut', 'Cột Sáng Thăng Thiên'],
   // chiêu nhẹ
   normal_light: ['Quick Attack', 'Tốc Kích'],
   fire_light: ['Ember', 'Tàn Lửa'],

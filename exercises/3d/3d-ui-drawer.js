@@ -59,6 +59,7 @@ export const Drawer = {
           <button class="dw-row" id="dw-rank"><span class="ic">🏆</span><span><b>Huy hiệu & Xếp hạng</b><small>Huy hiệu nhà thi đấu của bạn, bảng xếp hạng cả trường</small></span></button>
           <button class="dw-row" id="dw-dex"><span class="ic">📕</span><span><b>Pokédex</b><small>Các loài đã soi và đã bắt — soi Pokémon bằng nút 🔍 Soi</small></span></button>
           <button class="dw-row" id="dw-medal"><span class="ic">🏅</span><span><b>Huân chương hội quán</b><small>Thắng chủ hội quán lưu động để sưu tập — mỗi khu 20 cái</small></span></button>
+          <button class="dw-row" id="dw-skill"><span class="ic">⚔️</span><span><b>Nâng chiêu & đổi điểm</b><small>Dùng KN nâng chiêu riêng của hệ (10 cấp) · đổi DV ↔ KN</small></span></button>
           <button class="dw-row" id="dw-shop"><span class="ic">🛍️</span><span><b>Cửa hàng</b><small>Trang phục cho người huấn luyện — mặc thử trước khi mua</small></span></button>
         </div>
         <div class="dw-sec"><div class="dw-h">Cấp độ câu hỏi</div><div class="dw-chips">${chips('lv', [{ v: 'de', label: 'Dễ' }, { v: 'trung_binh', label: 'Trung bình' }, { v: 'kho', label: 'Khó' }], c.level.get())}</div></div>
@@ -80,6 +81,7 @@ export const Drawer = {
     $('dw-friends').onclick = () => { this.toggle(false); c.onFriends(); };
     $('dw-rank').onclick = () => { this.toggle(false); c.onRank && c.onRank(); };
     $('dw-shop').onclick = () => { this.toggle(false); c.onShop && c.onShop(); };
+    $('dw-skill').onclick = () => { this.toggle(false); c.onSkill && c.onSkill(); };
     $('dw-dex').onclick = () => { this.toggle(false); c.onDex && c.onDex(); };
     $('dw-medal').onclick = () => { this.toggle(false); c.onMedals && c.onMedals(); };
     $('dw-look').onclick = () => { this.toggle(false); c.onLook && c.onLook(); };

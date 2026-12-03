@@ -9,6 +9,9 @@
  *   · Dịch chuyển: tới 6 vùng đặc thù, hội quán gần nhất
  *  Mọi thay đổi lưu như dữ liệu thật (localStorage + Firebase) của nick thử.
  */
+import { SKILL_TIMING } from './3d-skill-timing.js';
+import { playSkill, loadTypeSkills } from './3d-skill.js';
+import { species } from './3d-data-species.js';
 const TEST_NAMES = ['tình', 'tinh'];
 const TEST_CLASSES = ['1', '2', '3', '4', '5', '6'];
 const KEY = 't3d_test';
@@ -48,6 +51,20 @@ function crashHtml(n) {
 }
 function crashText(n) {
   return 'Nhật ký thoát game 3D (' + navigator.userAgent + ')\n' + bbList().slice(-n).map(e => `${when(e.t)} [${e.k}] ${e.m}${e.s ? ' || ' + statTxt(e.s) : ''}`).join('\n');
+}
+
+/** 🎬 Thử chiêu: thanh trượt cho 1 hạng chiêu */
+const TM_KEYS = [['start', 'Lấy đà ×', 0.5, 3, 0.05], ['travel', 'Bay / lao tới ×', 0.5, 3, 0.05], ['hitstop', 'Khựng lúc trúng (giây)', 0, 0.8, 0.02],
+  ['impact', 'Chậm sau trúng ×', 0.5, 4, 0.05], ['impactTime', 'Chậm trong (giây)', 0.1, 2, 0.05], ['end', 'Tan hiệu ứng ×', 0.5, 3, 0.05]];
+function timingHtml(tier) {
+  const c = SKILL_TIMING[tier] || SKILL_TIMING.heavy, slider = (k, lab, a, b, st, v) => `<label class="tp-row" style="gap:6px">${lab}
+    <input type="range" data-tm="${k}" min="${a}" max="${b}" step="${st}" value="${v}" style="flex:1"><b style="width:40px">${(+v).toFixed(2)}</b></label>`;
+  return `<div class="tp-row">${[['light', 'Nhẹ'], ['medium', 'Vừa'], ['heavy', 'Nặng'], ['mega', 'MEGA'], ['shared', 'Chung']].map(([k, l]) =>
+    `<button data-tier="${k}" style="${k === tier ? 'background:#ffcb05;color:#3a2a00' : ''}">${l}</button>`).join('')}</div>
+    ${slider('speed', 'Tốc độ chung ×', 0.5, 2.5, 0.05, SKILL_TIMING.speed || 1)}
+    ${TM_KEYS.map(([k, l, a, b, st]) => slider(k, l, a, b, st, c[k] ?? 1)).join('')}
+    <button data-a="tmplay">▶ Xem thử (đứng gần 1 Pokémon hoang dã)</button><button data-a="tmcopy">📋 Sao chép số</button><button data-a="tmreset">Về số trong file</button>
+    <p class="tp-note">Số × : 1 = như cũ, lớn hơn = chậm hơn. Số đang kéo chỉ áp dụng trên máy này cho tới khi chép vào file 3d-skill-timing.js.</p>`;
 }
 
 export const Tester = {
@@ -116,10 +133,18 @@ export const Tester = {
       <section><h4>🧭 Dịch chuyển</h4>
         ${this.ctx.areas().map((A, i) => `<button data-tp="${i}">${A.icon} ${esc(A.name)}</button>`).join('')}
         <button data-a="guild">🏅 Hội quán gần nhất</button></section>
+      <section><h4>🎬 Thử chiêu (nhịp hiệu ứng)</h4>${timingHtml(this.tier || 'heavy')}</section>
       <section><h4>📋 Nhật ký thoát game (hộp đen)</h4>${crashHtml(12)}
         <button data-a="bbcopy">📋 Sao chép gửi thầy / Claude</button><button data-a="bbclear">Xoá nhật ký</button></section>
       <p class="tp-note">Sau khi đổi Túi / bài đã qua, nên tải lại trang để mọi thứ cập nhật.</p>`;
     p.querySelectorAll('[data-a]').forEach(b => b.onclick = () => this.act(b.dataset.a));
+    p.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => { this.tier = b.dataset.tier; this.render(); });
+    p.querySelectorAll('[data-tm]').forEach(inp => inp.oninput = () => {
+      const t = this.tier || 'heavy', k = inp.dataset.tm, v = parseFloat(inp.value);
+      if (k === 'speed') SKILL_TIMING.speed = v; else SKILL_TIMING[t][k] = v;
+      inp.nextElementSibling.textContent = v.toFixed(2);
+      localStorage.setItem('t3d_skill_timing_test', JSON.stringify(SKILL_TIMING));
+    });
     p.querySelectorAll('[data-lead]').forEach(b => b.onclick = () => { localStorage.setItem('t3d_lead_uid', b.dataset.lead); this.ctx.setupLead(); setTimeout(() => this.render(), 300); });
     p.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { saveInv(inv().filter(x => x.uid !== b.dataset.del)); this.render(); });
     p.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { const A = this.ctx.areas()[+b.dataset.tp]; this.ctx.teleport(A.x + A.R + 3, A.z); });
@@ -129,6 +154,18 @@ export const Tester = {
     const ok = m => C.toast('🧪 ' + m);
     switch (a) {
       case 'close': $('tst-panel')?.remove(); return;
+      case 'tmplay': {   // con đi cùng ra chiêu (đúng hạng đang chỉnh) vào Pokémon hoang dã gần nhất
+        const t = this.tier || 'heavy';
+        const w = [...S.wilds].filter(o => o.p).sort((a, b) => a.pos.distanceTo(S.T.pos) - b.pos.distanceTo(S.T.pos))[0];
+        if (!w || !S.lead) { ok('Cần đứng gần 1 Pokémon hoang dã để xem thử'); return; }
+        const sp = species(S.leadData.id), type = sp ? sp.types[0] : 'normal';
+        const list = await loadTypeSkills(type), sk = t === 'shared' ? 'tackle' : (list.find(k => k.tier === t) || list[0] || { id: 'tackle' }).id;
+        $('tst-panel')?.remove();
+        await playSkill(sk, { attacker: S.lead, target: w.p, type, missed: false, power: 1, onImpact: () => {} });
+        this.toggle(); return;
+      }
+      case 'tmcopy': { const t = 'export const SKILL_TIMING = ' + JSON.stringify(SKILL_TIMING, null, 2) + ';'; try { await navigator.clipboard.writeText(t); ok('Đã sao chép — dán vào file 3d-skill-timing.js hoặc gửi Claude'); } catch (e) { prompt('Sao chép đoạn này:', t); } return; }
+      case 'tmreset': localStorage.removeItem('t3d_skill_timing_test'); ok('Đã bỏ số đang thử — tải lại trang để dùng lại số trong file'); return;
       case 'bbclear': window.__bb && __bb.clear(); this.render(); return;
       case 'bbcopy': { const t = crashText(30); try { await navigator.clipboard.writeText(t); ok('Đã sao chép nhật ký — dán vào tin nhắn gửi nhé'); } catch (e) { prompt('Sao chép đoạn này:', t); } return; }
       case 'money':

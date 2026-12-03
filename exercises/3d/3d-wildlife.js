@@ -9,6 +9,7 @@
  */
 import { pokeInfo } from './3d-data.js';
 import { dailyWildPool } from './3d-daily.js';
+import { species as speciesData } from './3d-data-species.js';
 
 // [id, độ hiếm]  c = thường · u = ít gặp · r = hiếm · e = cực hiếm
 // (29/11) Bảng cố định này chỉ còn làm DỰ PHÒNG — hoang dã giờ đổi mỗi ngày theo 3d-daily.js.
@@ -54,7 +55,7 @@ export const RARITY = {
 };
 export const WILD_COUNT = 30;
 export const WILD_RESPAWN = 60;        // giây: con bị hạ / bị bắt xuất hiện lại chỗ khác
-export const STAR_COLOR = ['#9aa7b8', '#8fd0a0', '#5ab0ff', '#c07aff', '#ff9a3a', '#ffcb05'];
+export const STAR_COLOR = ['#9aa7b8', '#8fd0a0', '#5ab0ff', '#c07aff', '#ff9a3a', '#ffcb05', '#ff4fd8'];
 
 /** Chọn 1 loài theo trọng số độ hiếm của bản đồ */
 const poolToday = classNum => { const d = dailyWildPool(classNum); return d.length ? d : (POOLS[classNum] || POOLS['2']); };
@@ -82,7 +83,7 @@ export function starsFromCP(cp) {
   return 1;
 }
 /** Số câu đúng cần để hạ theo sao: 1★–2★ đánh nhanh tại chỗ (1–2 lượt), 3★+ vào vòng đấu (3–5 lượt) */
-export const HITS_BY_STARS = [1, 1, 2, 3, 4, 5];
+export const HITS_BY_STARS = [1, 1, 2, 3, 4, 5, 6];
 export const QUICK_MAX_STARS = 2;
 /** Tỉ lệ con hung dữ (chủ động lao vào tấn công) */
 export const AGGRO_RATE = 0.3;
@@ -91,5 +92,6 @@ export const AGGRO_RATE = 0.3;
 export async function wildInfo(id) {
   const info = await pokeInfo(id);
   const cp = cpFromStats(info.stats || {});
-  return { ...info, cp, stars: starsFromCP(cp) };
+  // 03/12: sao lấy theo bảng tiềm lực chung (3d-data-species.js = ../pkm_stars.js), không tính lại từ CP nữa
+  return { ...info, cp, stars: speciesData(id)?.stars || starsFromCP(cp) };
 }

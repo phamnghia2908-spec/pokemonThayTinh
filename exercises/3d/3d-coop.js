@@ -22,6 +22,7 @@ import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, g
 import { PkmSprite } from './3d-sprites.js';
 import { TIER_DMG } from './3d-data-skills.js';
 import { Sfx } from './3d-sound.js';
+import { markOf } from './3d-mark.js';
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -475,7 +476,7 @@ export class CoopBattle extends Battle {
         this.updateHP();
         if (st.after <= 0) this.knockOut(st.t);
       });
-      await playSkill(st.s, { attacker: A, target: T, type: this.types[st.a], missed: !st.hit, power: this.powers[st.a], onImpact: apply });
+      await playSkill(st.s, { attacker: A, target: T, type: this.types[st.a], missed: !st.hit, power: this.powers[st.a], onImpact: apply, mark: st.a === this.me ? markOf(window.__t3d?.leadData) : null });
       if (st.hit) apply();
       await wait(0.25);
     }

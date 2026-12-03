@@ -67,11 +67,12 @@ function renderDetail(uid) {
   const c1 = rules.costFor(lv, 1), c5 = rules.costFor(lv, 5);
   const btn = $('upgrade-btn'), btn5 = $('upgrade5-btn'), notice = $('evo-notice');
   const max = lv >= rules.LV_MAX;
-  btn.innerText = max ? 'ĐÃ ĐẠT LV.100' : `NÂNG 1 CẤP (${c1} EXP)`;
-  btn5.innerText = `+${Math.min(5, rules.LV_MAX - lv) || 0} CẤP (${c5} EXP)`;
-  btn.disabled = max || exp < c1;
-  btn5.disabled = max || exp < c5;
-  notice.innerText = max ? '' : exp < c1 ? `Cần ${c1} EXP để lên Lv.${lv + 1}.` : `Lên Lv.${lv + 1}: +${(rules.cp(p.baseStats, lv + 1) - calculateCP(p)).toLocaleString()} CP`;
+  const cap = rules.lvCap ? rules.lvCap() : rules.LV_MAX, locked = !max && lv >= cap;   // 03/12: khoá cấp theo chặng cốt truyện
+  btn.innerText = max ? 'ĐÃ ĐẠT LV.100' : locked ? `🔒 CẤP TỐI ĐA HIỆN TẠI LV.${cap}` : `NÂNG 1 CẤP (${c1} EXP)`;
+  btn5.innerText = `+${Math.min(5, rules.LV_MAX - lv, Math.max(0, cap - lv)) || 0} CẤP (${rules.costFor(lv, Math.min(5, Math.max(0, cap - lv)))} EXP)`;
+  btn.disabled = max || locked || exp < c1;
+  btn5.disabled = max || locked || exp < c5;
+  notice.innerText = max ? '' : locked ? `🔒 Hoàn thành thêm 1 chặng 📖 Cốt truyện (bản 3D) để mở Lv.${cap + 1}.` : exp < c1 ? `Cần ${c1} EXP để lên Lv.${lv + 1}.` : `Lên Lv.${lv + 1}: +${(rules.cp(p.baseStats, lv + 1) - calculateCP(p)).toLocaleString()} CP · cấp tối đa hiện tại Lv.${cap}`;
   btn.onclick = () => doLevel(uid, 1);
   btn5.onclick = () => doLevel(uid, 5);
   renderEvo(p);

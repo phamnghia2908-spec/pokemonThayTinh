@@ -14,8 +14,10 @@ import { Battle, calcStats, viSub, once, SKILL_MULT, addReward } from './3d-batt
 import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, glow, cpPower, calcCP, loadTypeSkills, skillTier, sparkBurst } from './3d-skill.js';
 import { PkmSprite } from './3d-sprites.js';
 import { TIER_DMG } from './3d-data-skills.js';
+import { skillDmg } from './3d-skill-up.js';
 import { pokeInfo } from './3d-data.js';
 import { Sfx } from './3d-sound.js';
+import { markOf } from './3d-mark.js';
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -211,7 +213,8 @@ export class DuoBattle extends Battle {
       if (!tgt) break;
       const skill = who === 'a' ? mine : this.autoSkill(who);
       const tb = sup(this.types[who], this.types[tgt]);
-      const d = correct ? Math.max(1, Math.ceil(this.H[tgt].maxHp / this.hits * (SKILL_MULT[skill] || 1) * (TIER_DMG[skillTier(skill)] || 1) * tb * rnd(0.98, 1.04))) : 0;
+      const lvK = who === 'a' ? skillDmg(skill, window.__t3d?.leadData?.lv || 1) : 1;          // 02/12: cấp chiêu của mình (con đi cùng)
+      const d = correct ? Math.max(1, Math.ceil(this.H[tgt].maxHp / this.hits * (SKILL_MULT[skill] || 1) * (TIER_DMG[skillTier(skill)] || 1) * lvK * tb * rnd(0.98, 1.04))) : 0;
       await this.act(who, tgt, skill, correct, d, tb > 1);
     }
     if (this.end2()) return;
@@ -254,7 +257,7 @@ export class DuoBattle extends Battle {
       this.updateHP();
       if (S.hp <= 0) this.knockOut(t);
     });
-    await playSkill(s, { attacker: A, target: T, type: this.types[a], missed: !hit, power: this.powers[a], onImpact: apply });
+    await playSkill(s, { attacker: A, target: T, type: this.types[a], missed: !hit, power: this.powers[a], onImpact: apply, mark: a === 'a' ? markOf(window.__t3d?.leadData) : null });
     if (hit) apply();
     await wait(0.25);
   }

@@ -34,6 +34,14 @@ const SAVE_KEYS = [
     't3d_playtime', 't3d_dex', 't3d_medals', 't3d_medal_sets',
     // 01/12: đã xong bài hôm nay, Hoả Tiễn hôm nay, đồng hồ 4 phút, lượt trò chuyện / đào đồ / rương hôm nay
     't3d_lesson_done', 't3d_today', 't3d_rocket_day', 't3d_fight_t', 't3d_buddy', 't3d_dig', 't3d_chest',
+    // 02/12: cấp chiêu (nâng bằng KN), sức Pokémon, Cây Thế Giới hôm nay
+    't3d_skill_lv', 't3d_stamina', 't3d_wtree',
+    // 02/12 tối: tiến độ cốt truyện (nhiệm vụ đang làm, đội phụ, quà vùng)
+    't3d_story',
+    // 03/12: mùa, quà tân thủ, quà đăng nhập liên tiếp, trứng chờ nở
+    'pkm_season', 'pkm_newbie', 'pkm_login', 't3d_eggs',
+    // 03/12: dấu ấn hiếm đã mở, Nhà của tôi
+    't3d_marks_rare', 't3d_home',
 ];
 window.savePkmProgressToFirebase = async function () {
     const name = localStorage.getItem('trainerName') || 'trainer';

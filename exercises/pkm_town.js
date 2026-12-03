@@ -93,8 +93,9 @@
   const STATIONS = {
     'list-team': { icon: '🗂️', name: 'Quản lý Pokémon', en: 'Do you want to view your Pokémon List, or arrange your Team?', vn: 'Bạn muốn xem Danh sách Pokémon, hay sắp xếp Đội hình?',
       choices: [{ en: 'A. View Pokémon List', vn: 'Xem danh sách Pokémon', href: 'pkm_list.html' }, { en: 'B. Arrange Team', vn: 'Sắp xếp đội hình', href: 'pkm_team.html' }] },
-    'egg-upgrade': { icon: '🥚', name: 'Ấp trứng / Nâng cấp', en: 'Do you want to hatch an Egg, or upgrade your Pokémon?', vn: 'Bạn muốn ấp Trứng, hay nâng cấp Pokémon?',
-      choices: [{ en: 'A. Hatch an Egg', vn: 'Ấp trứng', href: 'pkm_egg.html' }, { en: 'B. Upgrade Pokémon', vn: 'Nâng cấp Pokémon', href: 'pkm_upgrade.html' }] },
+    // 03/12: bỏ Ấp trứng ở 2D — Pokémon mới có từ thu phục (3D), trứng trong rương vùng đặc thù, quà cốt truyện, gói tân thủ
+    'egg-upgrade': { icon: '⬆️', name: 'Nâng cấp Pokémon', en: 'Do you want to upgrade your Pokémon?', vn: 'Bạn muốn nâng cấp Pokémon?',
+      choices: [{ en: 'A. Upgrade Pokémon', vn: 'Nâng cấp Pokémon', href: 'pkm_upgrade.html' }] },
     'item-store': { icon: '🛒', name: 'Cửa hàng', en: 'Do you want to equip Items, or visit the Store?', vn: 'Bạn muốn trang bị Đồ, hay vào Cửa hàng?',
       choices: [{ en: 'A. Equip Items', vn: 'Trang bị đồ', href: 'pkm_items.html' }, { en: 'B. Visit Store', vn: 'Vào cửa hàng', href: 'pkm_store.html' }] },
     'instruct-ranking': { icon: '🏆', name: 'Bảng xếp hạng', en: 'Do you want to read the Instructions, or see the Ranking?', vn: 'Bạn muốn xem Hướng dẫn, hay xem Bảng xếp hạng?',

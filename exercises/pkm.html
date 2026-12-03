@@ -94,7 +94,7 @@
     <div class="inn-wall"><span class="win"></span><span class="logo"></span><h2>Trung tâm Pokémon<small>Pokémon Center</small></h2><span class="win"></span></div>
     <div class="rug"></div>
     <div class="stn " data-act="st-list-team" data-solid data-pad="front" style="--x:14;--y:52;--w:17;--px:26;--py:40;--pw:36"><span class="badge">🗂️</span><span class="tag">Quản lý Pokémon<small>My Pokémon</small></span></div>
-    <div class="stn s-egg" data-act="st-egg-upgrade" data-solid data-pad="front" style="--x:38;--y:52;--w:17;--px:74;--py:40;--pw:36"><span class="badge">🥚</span><span class="tag">Ấp trứng, nâng cấp<small>Eggs &amp; upgrades</small></span></div>
+    <div class="stn s-egg" data-act="st-egg-upgrade" data-solid data-pad="front" style="--x:38;--y:52;--w:17;--px:74;--py:40;--pw:36"><span class="badge">⬆️</span><span class="tag">Nâng cấp Pokémon<small>Upgrade</small></span></div>
     <div class="stn s-shop" data-act="st-item-store" data-solid data-pad="front" style="--x:62;--y:52;--w:17;--px:26;--py:62;--pw:36"><span class="badge">🛒</span><span class="tag">Cửa hàng<small>Shop</small></span></div>
     <div class="stn s-rank" data-act="st-instruct-ranking" data-solid data-pad="front" style="--x:86;--y:52;--w:17;--px:74;--py:62;--pw:36"><span class="badge">🏆</span><span class="tag">Xếp hạng<small>Ranking</small></span></div>
     <div class="gate" data-act="back" data-pad="inside"><span class="tag">Ra thị trấn<small>Back to town</small></span></div>
@@ -163,7 +163,9 @@
             'pkm_passed_maps', 'pkm_equipped', 'pkm_owned_ids', 'pkm_garden_state',
             't3d_badges', 't3d_gym', 't3d_look', 't3d_fruits', 't3d_friend', 't3d_vquest', 't3d_vstreak',
             'pkm_evo_stones', 'pkm_lv_v2', 't3d_playtime', 't3d_dex', 't3d_medals', 't3d_medal_sets',
-            't3d_lesson_done', 't3d_today', 't3d_rocket_day', 't3d_fight_t', 't3d_buddy', 't3d_dig', 't3d_chest'
+            't3d_lesson_done', 't3d_today', 't3d_rocket_day', 't3d_fight_t', 't3d_buddy', 't3d_dig', 't3d_chest',
+            // 02–03/12: cấp chiêu, sức Pokémon, Cây Thế Giới, cốt truyện, mùa, quà tân thủ, quà đăng nhập, trứng chờ nở
+            't3d_skill_lv', 't3d_stamina', 't3d_wtree', 't3d_story', 'pkm_season', 'pkm_newbie', 'pkm_login', 't3d_eggs', 't3d_marks_rare', 't3d_home'
         ];
 
         function updateProfileUI() {
@@ -238,7 +240,10 @@
     <script type="module" src="pkm_sync_score.js"></script>
     <!-- ✅ nạp file đồng bộ EXP/Danh vọng/kho đồ (trước đây chỉ có ở pkm_results.html,
          giờ nút Thoát ở đây gọi luôn để không phải tự vào đó bấm nút nữa) -->
-    <script type="module" src="pkm_sync_progress.js?v=20261128a1"></script>
+    <script type="module" src="pkm_sync_progress.js?v=20261203d1"></script>
+    <!-- 03/12: sao chung 2D/3D + mùa mới, gói quà tân thủ, quà đăng nhập liên tiếp -->
+    <script src="pkm_stars.js?v=20261203d1"></script>
+    <script type="module" src="pkm_season.js?v=20261203d1"></script>
     <script>
         // Bấm "Thoát" giờ lưu CẢ 2 nơi cùng lúc: điểm học tập (như cũ) VÀ
         // EXP/Danh vọng/kho đồ (trước đây phải tự vào pkm_results.html bấm nút
@@ -269,6 +274,6 @@
 <script src="pkm_garden_tree.js"></script>
 <!-- Logic vườn (gộp từ pkm_garden cũ, đã đơn giản hóa) -->
 <script src="pkm.js?v=20261123b"></script>
-<script src="pkm_town.js?v=20261123b"></script>
+<script src="pkm_town.js?v=20261203d1"></script>
 </body>
 </html>

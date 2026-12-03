@@ -43,6 +43,9 @@ export function calcStats(pkm, isEnemy) {
 
 const PICK_SECONDS = 3;       // thời gian chọn chiêu (giống pkm_skill_aoe)
 import { TIER_ORDER, TIER_DMG, skillCooldown } from './3d-data-skills.js';
+import { skillDmg, skillVis } from './3d-skill-up.js';
+import { NAT, natureTag } from './3d-nature.js';
+import { markOf } from './3d-mark.js';
 // Luật chiêu: chỉ còn HỒI CHIÊU theo hạng (nhẹ 1 · vừa 2 · nặng 3 · mega 4 · tự do 1 lượt)
 /** độ mạnh để xếp/tự chọn: mega > nặng > vừa > nhẹ > tự do */
 export const rankOf = k => (k.tier ? (TIER_ORDER[k.tier] ?? 0) + 1 : 0) * 10 + (SKILL_MULT[k.id] || 1);
@@ -60,6 +63,7 @@ export function rewardMult() {
 }
 export function addReward(exp, dv) {
   if (exp <= 0 && dv <= 0) return;
+  if (exp > 0) exp = Math.round(exp * NAT.kn());   // 03/12: tính cách Thông minh +10% KN
   const e = parseInt(localStorage.getItem('pkm_global_exp') || '0', 10) || 0;
   const d = parseInt(localStorage.getItem('pkm_global_dv') || '0', 10) || 0;
   localStorage.setItem('pkm_global_exp', e + exp);
@@ -206,6 +210,7 @@ export class Battle {
     const maxE = Math.round(((2 * bh + 31) * this.level / 100 + this.level + 10) * 8 * (this.isBoss ? 1.3 : 1));
     this.es = { maxHp: maxE, hp: maxE };
     this.ms = calcStats(me, false);
+    if (NAT.hp() > 1) { this.ms.maxHp = Math.round(this.ms.maxHp * NAT.hp()); this.ms.hp = this.ms.maxHp; }   // 03/12: Trung thành
     // địch hạ mình sau khoảng (số lượt cần + 7) lượt → sai nhiều quá mới thua
     this.turnsToKO = this.hits + (this.isMini ? 10 : 7);
     // độ to của chiêu theo CHIẾN LỰC (CP) — công thức calculateCP của pkm_team.js
@@ -331,7 +336,7 @@ export class Battle {
   /** ghi nhận chiêu vừa dùng → hồi N lượt theo hạng */
   useSkill(id) {
     const k = this.pool().find(x => x.id === id);
-    if (k) this.cd[id] = skillCooldown(k.tier) + 1;   // +1 vì cuối lượt này đã trừ 1
+    if (k) this.cd[id] = Math.max(1, skillCooldown(k.tier) - ((k.tier === 'heavy' || k.tier === 'mega') ? NAT.cd() : 0)) + 1;   // +1 vì cuối lượt này đã trừ 1 · 03/12: Hiếu động −1 lượt
   }
   endRoundCooldown() { Object.keys(this.cd).forEach(id => { this.cd[id] = Math.max(0, this.cd[id] - 1); }); }
   pickSkill() {
@@ -452,12 +457,13 @@ export class Battle {
     this.endRoundCooldown();
     if (this.ended) return;
     const tbM = window.PkmTypeChart?.isSuperEffective?.(this.meType, this.enemyType) ? 1.1 : 1;
-    const dmgM = Math.max(1, Math.ceil(this.es.maxHp / this.hits * (SKILL_MULT[plan.me] || 1) * (TIER_DMG[skillTier(plan.me)] || 1) * tbM * rnd(0.98, 1.04)));
+    const critM = correct && Math.random() < NAT.crit() ? 1.5 : 1;   // 03/12: tính cách Tập trung
+    const dmgM = Math.max(1, Math.ceil(this.es.maxHp / this.hits * (SKILL_MULT[plan.me] || 1) * (TIER_DMG[skillTier(plan.me)] || 1) * skillDmg(plan.me, this.leadData?.lv || 1) * NAT.atk() * critM * tbM * rnd(0.98, 1.04)));   // 02/12: + cấp chiêu (3d-skill-up.js) · 03/12: trần cấp chiêu theo cấp Pokémon + tính cách
     this.fx?.({ k: 'skill', skill: plan.me, by: 'me', hit: !!correct });
     this.banner(SKILL_NAMES[plan.me], correct ? viSub(plan.me, this.meName) : 'Trả lời sai — đánh hụt!', correct ? '#' + typeColors(this.meType)[0].getHexString() : '#8a96a8');
     await playSkill(plan.me, {
-      attacker: this.lead, target: this.wild.p, type: this.meType, missed: !correct, power: this.mePower,
-      onImpact: once(() => { this.hit('en', dmgM, tbM > 1); }),
+      attacker: this.lead, target: this.wild.p, type: this.meType, missed: !correct, power: this.mePower * skillVis(plan.me, this.leadData?.lv || 1), mark: markOf(this.leadData),
+      onImpact: once(() => { this.hit('en', dmgM, tbM > 1); if (critM > 1) popText(this.wild.p.worldTop(V()).add(V().set(0, 1.1, 0)), 'CHÍ MẠNG!', 'tag'); }),
     });
     this.clearMarkers();
     this._resolving = false;
@@ -565,6 +571,7 @@ export class Battle {
       // pkm_score chốt điểm mỗi 5 câu rồi đếm lại → xét mở khoá bài theo CẢ TRẬN ở đây
       // ĐÃ CHƠI HẾT 1 bài (thắng hay thua đều tính; bỏ chạy / dừng giữa chừng thì không) → game.js so với bài hôm nay
       if (this.node && !this.isBoss && !this.isMini) { localStorage.setItem('t3d_lesson_done', dayKey() + '|' + this.node.id); try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } }
+      if (this.node && !this.isBoss && !this.isMini) { try { window.dispatchEvent(new CustomEvent('t3d-lesson-done', { detail: this.node.id })); } catch (e) { /* */ } }   // cốt truyện (3d-story.js)
       result = PS.finishMatch({ won: kind === 'win', minQuestions: 0, allowLessonUnlock: false });
       if (kind === 'win') this.unlockLesson(result);
       const bx = boostResult(result); this.extra.exp += bx.exp; this.extra.dv += bx.dv;
@@ -638,7 +645,7 @@ export class Battle {
     const id = this.wild.p.id;
     const IMG = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
     if (C.state === 'caught') {
-      box.innerHTML = `<div class="rc-row"><img src="${IMG}" alt=""><div><b>Đã thu phục ${C.rec.name}!</b><small>${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? `${C.rec.caughtAs} trở về dạng đầu · ` : ''}${'★'.repeat(C.rec.stars)} · Lv.1 · đã vào Túi</small></div></div>`;
+      box.innerHTML = `<div class="rc-row"><img src="${IMG}" alt=""><div><b>Đã thu phục ${C.rec.name}!</b><small>${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? `${C.rec.caughtAs} trở về dạng đầu · ` : ''}${'★'.repeat(C.rec.stars)} · Lv.1 · ${natureTag(C.rec)} · đã vào Túi</small></div></div>`;
       box.className = 'r-catch ok'; return;
     }
     if (C.state === 'fled') {

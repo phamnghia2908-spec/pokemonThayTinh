@@ -17,15 +17,18 @@ import { tween, wait, glow, sparkBurst, dust, popText, FXU } from './3d-skill.js
 import { wildInfo } from './3d-wildlife.js';
 import { itemOf, getEquipped } from './3d-data-gear.js';
 import { slotCount, toNextSlot, baseRecord } from './3d-bagrules.js';
+import { NAT, randomNature } from './3d-nature.js';
+import { randomMark } from './3d-mark.js';
 
 const { ease } = FXU;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────── Luật ─────────────────────────
-//          sao:  1     2     3     4     5
-const RATE = [0, 0.70, 0.50, 0.30, 0.15, 0.06];
-const COST = [0, 10, 15, 25, 35, 50];
-const FLEE = [0, 0.05, 0.10, 0.15, 0.25, 0.35];
+// 03/12: chỉnh để sau 3 lần ném (chưa tính thưởng đúng hết) ≈ 1★ 90% · 2★ 75% · 3★ 50% · 4★ 35%
+//          sao:  1     2     3     4     5     6
+const RATE = [0, 0.57, 0.42, 0.24, 0.17, 0.08, 0.04];
+const COST = [0, 10, 15, 25, 35, 50, 80];
+const FLEE = [0, 0.05, 0.10, 0.15, 0.25, 0.35, 0.45];
 export const MAX_THROWS = 3;
 /** Số ô Túi: 3 + 1 ô cho mỗi 15 bài đã qua (3d-bagrules.js) */
 export const bagMax = () => slotCount();
@@ -38,6 +41,7 @@ export function catchChance(stars, { perfect = false, diff = 'de' } = {}) {
   let r = RATE[stars] ?? 0.3;
   if (perfect) r += 0.10;
   if (diff === 'kho') r += 0.05;
+  r += NAT.luck();   // 03/12: tính cách May mắn của con đang đi cùng
   return Math.min(0.95, r);
 }
 export const catchCost = stars => COST[stars] ?? 25;
@@ -104,7 +108,7 @@ export async function addCaught(id, chk) {
     uid: b.name.toLowerCase() + '_' + Date.now(), id: b.id, name: b.name,
     lv: 1, exp: 0, inTeam: false, position: null,
     type: b.type, baseStats: b.baseStats, height: b.height, gen: 1, stars: b.stars,
-    caughtIn3D: true, v3: true, caughtAs,
+    caughtIn3D: true, v3: true, caughtAs, nature: randomNature(), mark: randomMark(),
   } : {
     uid: name + '_' + Date.now(), id: Number(id), name: caughtAs,
     lv: 1, exp: 0, inTeam: false, position: null,
@@ -112,7 +116,7 @@ export async function addCaught(id, chk) {
     baseStats: { hp: st.hp ?? 50, atk: st.attack ?? 50, def: st.defense ?? 50, sAtk: st['special-attack'] ?? 50 },
     evolution_url: spec.evolution_url, height: info.height || 10, gen: 1, stars,
     nextEvo: await nextEvoName(spec.evolution_url, spec.name),
-    caughtIn3D: true, caughtAs,
+    caughtIn3D: true, caughtAs, nature: randomNature(), mark: randomMark(),
   };
   const inv = getInv();
   inv.push(rec);

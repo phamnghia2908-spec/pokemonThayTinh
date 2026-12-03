@@ -6,7 +6,7 @@
  *    3D:  import '../pkm_evolution_data.js'; import '../pkm_level_rules.js';   → dùng window.PKM_RULES
  *
  *  Luật (chốt 28/11/2026):
- *   - Cấp thật Lv.1 → Lv.100. Nâng bằng EXP của nick (thắng trận KHÔNG tự lên cấp):
+ *   - Cấp thật Lv.1 → Lv.100. Nâng bằng EXP của nick (thắng trận KHÔNG tự lên cấp). 03/12: tự do tới Lv.30, sau đó mỗi chặng cốt truyện +1 cấp (lvCap):
  *       Lv.1–30: 5 EXP/cấp · Lv.31–60: 10 EXP/cấp · Lv.61–100: 15 EXP/cấp.
  *   - Mỗi cấp: chỉ số +0,5%, chiến lực (CP) +0,6% → Lv.100 mạnh ~×1,6. Sức mạnh chủ yếu đến từ TIẾN HOÁ.
  *   - Tiến hoá theo cấp thật của từng loài (bảng PKM_EVO). Tiến hoá xong GIỮ NGUYÊN cấp.
@@ -22,7 +22,7 @@
   const STAT_GROWTH = 0.005;           // +0,5% chỉ số mỗi cấp
   const CP_GROWTH = 0.006;             // +0,6% chiến lực mỗi cấp
   const STONE_PRICE = 50;              // DV / Đá Tiến Hoá
-  const CATCH_COST = [0, 10, 15, 25, 35, 50];   // giá ném bóng theo sao (khớp 3d/3d-capture.js)
+  const CATCH_COST = [0, 10, 15, 25, 35, 50, 80];   // giá ném bóng theo sao 1–6 (khớp 3d/3d-capture.js)
   const OLD_LV_COST = 20;              // giá 1 cấp ở hệ cũ (để trả lại EXP)
   const K = { inv: 'pkm_inventory', exp: 'pkm_global_exp', dv: 'pkm_global_dv', stones: 'pkm_evo_stones', mig: 'pkm_lv_v2' };
 
@@ -88,14 +88,26 @@
   /** Chưa chuyển sang hệ cấp mới thì chưa cho nâng/tiến hoá (tránh lẫn cấp cũ và mới khi trả EXP) */
   const NOT_READY = { ok: false, msg: 'Hãy về Thị trấn một lần để đồng bộ dữ liệu sang hệ cấp mới, rồi quay lại nâng cấp nhé!' };
   const ready = () => !!localStorage.getItem(K.mig);
+  /**
+   * 03/12: KHOÁ CẤP THEO CỐT TRUYỆN — lên tự do tới Lv.30, mỗi CHẶNG cốt truyện hoàn thành (bản 3D) mở thêm 1 cấp (tối đa 100).
+   * Bản 3D ghi sẵn st.cap trong t3d_story (đồng bộ Firebase) → 2D đọc lại.
+   */
+  const LV_FREE = 30;
+  function lvCap() {
+    let st = null; try { st = JSON.parse(localStorage.getItem('t3d_story')); } catch (e) { /* */ }
+    const c = st && (st.cap || (LV_FREE + (st.chDone || 0)));
+    return Math.max(LV_FREE, Math.min(LV_MAX, c || LV_FREE));
+  }
+  const capMsg = (pk, cap) => `🔒 ${pk.name} đang ở cấp tối đa hiện tại (Lv.${cap}). Hoàn thành thêm 1 chặng 📖 Cốt truyện (bản 3D) để mở Lv.${cap + 1}!`;
   /** Nâng n cấp bằng EXP */
   function levelUp(uid, n = 1) {
     if (!ready()) return NOT_READY;
     const inv = readInv(), pk = inv.find(p => p.uid === uid);
     if (!pk) return { ok: false, msg: 'Không tìm thấy Pokémon.' };
-    const lv = pk.lv || 1;
+    const lv = pk.lv || 1, cap = lvCap();
     if (lv >= LV_MAX) return { ok: false, msg: `${pk.name} đã đạt cấp tối đa Lv.${LV_MAX}.` };
-    n = Math.min(n, LV_MAX - lv);
+    if (lv >= cap) return { ok: false, locked: true, msg: capMsg(pk, cap) };
+    n = Math.min(n, LV_MAX - lv, cap - lv);
     const cost = costFor(lv, n), exp = num(K.exp);
     if (exp < cost) return { ok: false, msg: `Cần ${cost} EXP để lên ${n} cấp (bạn có ${exp} EXP).` };
     setNum(K.exp, exp - cost);
@@ -135,7 +147,7 @@
     return { ok: true, msg: `Đã mua ${n} Đá Tiến Hoá 💎`, stones: num(K.stones) };
   }
   /** DV nhận lại khi thả */
-  const releaseRefund = pk => Math.ceil((CATCH_COST[Math.max(1, Math.min(5, (pk && pk.stars) || 1))] || 10) / 2);
+  const releaseRefund = pk => Math.ceil((CATCH_COST[Math.max(1, Math.min(6, (pk && pk.stars) || 1))] || 10) / 2);
   /** Thả Pokémon: trả DV. Kiểm tra "đang đi cùng / trong đội hình" do giao diện tự làm. */
   function release(uid) {
     const inv = readInv(), pk = inv.find(p => p.uid === uid);
@@ -162,7 +174,7 @@
   }
 
   window.PKM_RULES = {
-    LV_MAX, STONE_PRICE, CATCH_COST, KEYS: K,
+    LV_MAX, LV_FREE, STONE_PRICE, CATCH_COST, KEYS: K, lvCap,
     ready, stepCost, costFor, stat, cp, cpBonus, evoInfo, levelUp, evolve, buyStone, release, releaseRefund, migrate,
     stones: () => num(K.stones), exp: () => num(K.exp), dv: () => num(K.dv),
   };

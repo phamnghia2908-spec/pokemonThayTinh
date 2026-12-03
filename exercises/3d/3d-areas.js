@@ -18,6 +18,7 @@ import { species, SPECIES_COUNT } from './3d-data-species.js';
 import { nearX, wrap } from './3d-world-noise.js';
 import { emit, glow, sparkBurst } from './3d-skill.js';
 import { dayKey, seeded } from './3d-daily.js';
+import { Shared, CHEST_PER_AREA } from './3d-shared.js';
 import { buildScene, softTex as softTex2, SHARED_TEX } from './3d-areas-scene.js';
 import { species as spOf } from './3d-data-species.js';
 
@@ -44,7 +45,7 @@ function softTex() {
   SOFT = new THREE.CanvasTexture(c);
   return SOFT;
 }
-export const CHEST_REWARD = { dvMin: 20, dvMax: 40, stoneRate: 0.25 };
+export const CHEST_REWARD = { dvMin: 20, dvMax: 40, stoneRate: 0.25, eggRate: 0.35 };   // 03/12: 35% có trứng Pokémon
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const typesTxt = A => A.types.map(t => TYPE_VI[t]).join(' / ');
 
@@ -70,6 +71,7 @@ export const Areas = {
       m = Math.min(m, Math.hypot(wrap(x), wrap(z)) - 60);
       for (const o of this.list) m = Math.min(m, Math.hypot(wrap(o.x - x), wrap(o.z - z)) - o.R - 15);
       for (const it of (W.landmarks?.items || [])) m = Math.min(m, Math.hypot(wrap(it.x - x), wrap(it.z - z)) - 14);   // tránh cối xay gió, hải đăng, tàn tích…
+      for (const it of (this.ctx.avoid ? this.ctx.avoid() : [])) m = Math.min(m, Math.hypot(wrap(it.x - x), wrap(it.z - z)) - 16);   // tránh Cây Thế Giới
       return m - R;
     };
     for (const A of AREAS) {
@@ -137,15 +139,15 @@ export const Areas = {
     this.hintT = 4;
     this.ctx.toast(`${A.icon} ${A.name} — cần Pokémon hệ ${typesTxt(A)} đi cùng mới vào được.`);
   },
-  /** Loài hoang dã của vùng (đổi mỗi ngày): 2–4★ có hệ của vùng, không huyền thoại */
+  /** Loài hoang dã của vùng (đổi mỗi ngày): 1–3★ có hệ của vùng (03/12: 4★ chỉ còn 1 con/khu/ngày, xem 3d-world.js) */
   pool(A) {
     if (A._pool && A._poolDay === dayKey()) return A._pool;
     const all = [];
-    for (let id = 1; id <= SPECIES_COUNT; id++) { const s = species(id); if (s && !s.legend && s.stars >= 2 && s.stars <= 4 && s.types.some(t => A.types.includes(t))) all.push(s); }
+    for (let id = 1; id <= SPECIES_COUNT; id++) { const s = species(id); if (s && !s.legend && s.stars >= 1 && s.stars <= 3 && s.types.some(t => A.types.includes(t))) all.push(s); }
     const rnd = seeded('area', A.key, dayKey());
     const pick = [];
     const by = st => all.filter(s => s.stars === st);
-    [[2, 3], [3, 3], [4, 1]].forEach(([st, n]) => { const L = by(st); for (let i = 0; i < n && L.length; i++) pick.push(L.splice(Math.floor(rnd() * L.length), 1)[0].id); });
+    [[1, 2], [2, 3], [3, 3]].forEach(([st, n]) => { const L = by(st); for (let i = 0; i < n && L.length; i++) pick.push(L.splice(Math.floor(rnd() * L.length), 1)[0].id); });
     A._pool = pick; A._poolDay = dayKey();
     return pick;
   },
@@ -171,14 +173,14 @@ export const Areas = {
         A.built.group.position.set(ax - A.x, 0, az - A.z);           // thế giới nối vòng
         this.animate(A, dt, ax, az);
         // rương
-        if (A.built.chest && !A.built.chest.userData.open && Math.hypot(A.built.cx + ax - A.x - P.x, A.built.cz + az - A.z - P.z) < 1.8 && this.allowed(A)) this.openChest(A);
+        if (A.built.chest && !A.built.chest.userData.open && !(A.built.denyT > Core.time) && Math.hypot(A.built.cx + ax - A.x - P.x, A.built.cz + az - A.z - P.z) < 1.8 && this.allowed(A)) this.openChest(A);
       }
       if (d < A.R) inside = A;
       // Pokémon hoang dã riêng của vùng
       if (d < A.R + 40 && this.allowed(A)) { A.minis = A.minis.filter(m => m && !m.hidden && this.ctx.S.minis.includes(m)); if (A.minis.length < 5 && Math.random() < dt * 0.5) { const m = this.ctx.spawnIn(A); if (m) A.minis.push(m); } }
     }
     if (inside !== this.inside) {
-      if (inside) this.ctx.toast(`${inside.icon} Vào ${inside.name}! Pokémon hệ ${typesTxt(inside)} sống ở đây${this.chestOpened(inside) ? '' : ' · có 1 rương báu 🎁'}.`);
+      if (inside) this.ctx.toast(`${inside.icon} Vào ${inside.name}! Pokémon hệ ${typesTxt(inside)} sống ở đây${this.chestOpened(inside) || Shared.myChestToday() ? '' : Shared.chestLeft(inside.key) ? ` · còn ${Shared.chestLeft(inside.key)}/${CHEST_PER_AREA} rương báu 🎁 (ai tới trước được trước)` : ' · rương hôm nay đã hết'}.`);
       this.inside = inside;
     }
     // ── biển cảnh báo khi tới gần vùng mà Pokémon đi cùng không đúng hệ ──
@@ -262,7 +264,7 @@ export const Areas = {
     g.add(posts, caps);
     const sx = A.x + Math.cos(sa + 0.1) * (R + 3), sz = A.z + Math.sin(sa + 0.1) * (R + 3);
     g.add(this.sign(A, sx, H(sx, sz), sz, sa));
-    const chest = this.chest(this.chestOpened(A));
+    const chest = this.chest(this.chestOpened(A) || Shared.chestLeft(A.key) === 0);
     chest.position.set(sc.cx, H(sc.cx, sc.cz), sc.cz); g.add(chest);
     Core.scene.add(g);
     A.built = { ...sc, chest, t: 0, sa };
@@ -303,8 +305,15 @@ export const Areas = {
     g.userData = { open, lid };
     return g;
   },
-  openChest(A) {
-    const b = A.built, ch = b.chest;
+  /** 03/12: mỗi vùng mỗi ngày chỉ CHEST_PER_AREA rương (ai tới trước được trước), mỗi người 1 rương/ngày (3d-shared.js) */
+  async openChest(A) {
+    const b = A.built; if (!b || b.busy) return;
+    b.busy = true;
+    const r = await Shared.openChest(A.key);
+    b.busy = false;
+    if (!r.ok) { b.denyT = Core.time + 10; this.ctx.toast('🔒 ' + r.reason); return; }
+    if (!A.built) return;
+    const ch = b.chest;
     ch.userData.open = true;
     const lid = ch.userData.lid; lid.position.set(0, 0.9, -0.35); lid.rotation.x = -1.1;
     const p = ch.getWorldPosition(V()); p.y += 0.9;
@@ -313,6 +322,7 @@ export const Areas = {
     this.markChest(A);
     const rew = { dv: CHEST_REWARD.dvMin + Math.floor(Math.random() * (CHEST_REWARD.dvMax - CHEST_REWARD.dvMin + 1)) };
     if (Math.random() < CHEST_REWARD.stoneRate) rew.stone = 1;
+    if (Math.random() < CHEST_REWARD.eggRate) { const P = this.pool(A); if (P.length) rew.egg = P[Math.floor(Math.random() * P.length)]; }
     this.ctx.onChest(rew, A);
   },
   animate(A, dt, ax, az) {

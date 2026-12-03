@@ -17,6 +17,7 @@ import { PkmSprite } from './3d-sprites.js';
 import { playSkill, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
 import { Sfx } from './3d-sound.js';
 import { rewardMult, addReward } from './3d-battle.js';
+import { markOf } from './3d-mark.js';
 import { TIER_ORDER } from './3d-data-skills.js';   // luật hồi chiêu: xem TIER_RULES (server kiểm tra lại)
 
 const $ = id => document.getElementById(id);
@@ -62,7 +63,7 @@ export class PvpBattle {
     $('quiz-options').innerHTML = '';
     // nộp đội: 1 con (Pokémon dẫn đầu) — server tự quy đổi chỉ số công bằng
     const d = this.leadData, b = d.baseStats || {};
-    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50 }], v3d: true });
+    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50, mark: markOf(d) }], v3d: true });   // 03/12: + dấu ấn (máy chủ chuyển tiếp thì đối thủ thấy)
 
     this.on('battle:start', x => this.onStart(x));
     this.on('state:update', st => this.onState(st));
@@ -317,7 +318,7 @@ export class PvpBattle {
       this.banner(hit ? SKILL_NAMES[skill] : 'ĐÁNH HỤT', hit && SKILL_VI[skill] ? `${SKILL_VI[skill]} · ${msg}` : msg, '#' + typeColors(type)[0].getHexString());
       await wait(0.25);
       await playSkill(skill, {
-        attacker: atk, target: tgt, type, missed: !hit, power: meAtk ? this.mePower : 1,
+        attacker: atk, target: tgt, type, missed: !hit, power: meAtk ? this.mePower : 1, mark: meAtk ? markOf(this.leadData) : (this.oppUnit?.mark || null),
         onImpact: () => { this.applyHP(this.state); if (rr.guarded) popText(tgt.worldTop(V()), 'ĐỠ ½', 'miss'); this.clearShield(); },
       }).catch(() => {});
       this.clearShield();

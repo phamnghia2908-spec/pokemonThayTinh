@@ -21,6 +21,7 @@ import { emit } from './3d-skill.js';
 import { species } from './3d-data-species.js';
 import { moveRules } from './3d-pokedex.js';
 import { isUpright, bodyShape } from './3d-data-shape.js';
+import { NAT } from './3d-nature.js';
 
 export const FLY_H = 20, GLIDE_H = 2.5, GLIDE_KG = 20;
 export const MOUNT_ACTS = { ride: 1, surf: 1, fly: 1, glide: 1, tow: 1, hug: 1, shoulder: 1 };
@@ -221,7 +222,7 @@ export const Mount = {
   ctx: null, mode: null, suspended: null, alt: 0,
   init(ctx) { this.ctx = ctx; },
   get on() { return !!this.mode; },
-  speedMul() { return this.mode ? SPEED[this.mode] : 1; },
+  speedMul() { return this.mode ? SPEED[this.mode] * NAT.speed() : 1; },   // 03/12: Nhanh nhẹn +15%
   ab() { const S = this.ctx.S; return abilities(S.leadData?.id); },
   name() { return this.ctx.S.leadData?.name || species(this.ctx.S.leadData?.id)?.name || 'Pokémon'; },
   /** Đang đứng ở chỗ nước sâu không */
@@ -229,6 +230,7 @@ export const Mount = {
   /** Những kiểu đi cùng dùng được NGAY BÂY GIỜ ở chỗ đang đứng */
   options() {
     const S = this.ctx.S, a = this.ab(), T = S.T.pos, out = [];
+    if (S.leadRest) return out;                    // Pokémon mệt đang nghỉ trong bóng → không cưỡi / ôm được
     const inWater = this.isWater(T.x, T.z);
     let nearWater = inWater;
     for (let i = 0; i < 16 && !nearWater; i++) { const ang = i / 8 * Math.PI, r = i < 8 ? 2.5 : 5; if (this.isWater(T.x + Math.cos(ang) * r, T.z + Math.sin(ang) * r)) nearWater = true; }

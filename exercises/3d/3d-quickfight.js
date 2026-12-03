@@ -14,6 +14,8 @@ import { pokeInfo } from './3d-data.js';
 import { catchCheck, spendDV, addCaught, throwBall, fleeChance, MAX_THROWS } from './3d-capture.js';
 import { RARITY } from './3d-wildlife.js';
 import { rewardMult, addReward } from './3d-battle.js';
+import { natureTag } from './3d-nature.js';
+import { markOf } from './3d-mark.js';
 
 const $ = id => document.getElementById(id);
 const V = () => new THREE.Vector3();
@@ -139,16 +141,16 @@ export class QuickFight {
       this.mySkill = pool[Math.floor(Math.random() * pool.length)] || this.mySkill;
       this._lastSk = this.mySkill;
       this.fx?.({ k: 'skill', skill: this.mySkill, by: 'me', hit: true });
-      await playSkill(this.mySkill, {
-        attacker: this.lead, target: w.p, type: this.meType, missed: false, power: this.mePower,
+      await playSkill(this.mySkill, { fast: true,
+        attacker: this.lead, target: w.p, type: this.meType, missed: false, power: this.mePower, mark: markOf(window.__t3d?.leadData),
         onImpact: () => { this.hp = Math.max(0, this.hp - 1); this.updateHP(); },
       });
     } else {
       // SAI → hụt, rồi bị phản đòn nhẹ (không mất máu — đánh nhanh không thua)
       this.fx?.({ k: 'skill', skill: this.mySkill, by: 'me', hit: false });
-      await playSkill(this.mySkill, { attacker: this.lead, target: w.p, type: this.meType, missed: true, power: this.mePower * 0.8 });
+      await playSkill(this.mySkill, { fast: true, attacker: this.lead, target: w.p, type: this.meType, missed: true, power: this.mePower * 0.8, mark: markOf(window.__t3d?.leadData) });
       await wait(0.2);
-      await playSkill(this.enSkill, {
+      await playSkill(this.enSkill, { fast: true,
         attacker: w.p, target: this.lead, type: this.enemyType, missed: false, power: this.enPower,
         onImpact: () => { this.lead.flash('hurt', 0.2); },
       });
@@ -211,7 +213,7 @@ export class QuickFight {
     clearTimeout(this._idle);
     // lưới an toàn: không bấm gì 45 giây → tự đóng (không bao giờ kẹt trên bản đồ)
     this._idle = setTimeout(() => { if (!this.closed && C.state !== 'throwing') this.close(C.state === 'fled' ? 'miniflee' : 'win'); }, 45000);
-    if (C.state === 'caught') return this.box(`<div class="qf-done">🎉 Đã thu phục <b>${C.rec.name}</b> ${'★'.repeat(C.rec.stars)} · Lv.1${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? ` <small>(${C.rec.caughtAs} trở về dạng đầu)</small>` : ''}</div>${this.footer(['Đi tiếp'])}`), this.bind();
+    if (C.state === 'caught') return this.box(`<div class="qf-done">🎉 Đã thu phục <b>${C.rec.name}</b> ${'★'.repeat(C.rec.stars)} · Lv.1 · ${natureTag(C.rec)}${C.rec.caughtAs && C.rec.caughtAs !== C.rec.name ? ` <small>(${C.rec.caughtAs} trở về dạng đầu)</small>` : ''}</div>${this.footer(['Đi tiếp'])}`), this.bind();
     if (C.state === 'fled') return this.box(`<div class="qf-done gray">💨 ${this.enemyName} đã bỏ chạy</div>${this.footer(['Đi tiếp'])}`), this.bind();
     const head = `<div class="qf-win">Hạ ${this.enemyName}! <small>+${this.reward.e} KN · +${this.reward.d} DV</small></div>`;
     this.box(head + `<div class="bt-wait" style="padding:8px 0">Đang kiểm tra thu phục…</div>${this.footer(['Đi tiếp'])}`); this.bind();

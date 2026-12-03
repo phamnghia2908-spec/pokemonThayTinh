@@ -19,7 +19,8 @@ export const ZONE_TYPES = {
   '6': ['fairy', 'grass', 'psychic', 'bug', 'poison'],        // Vườn hoa
 };
 /** Số loài hoang dã mỗi ngày ở 1 khu, theo mức hiếm: [độ hiếm, sao cho phép, số loài] */
-const WILD_PLAN = [['c', [1, 2], 8], ['u', [2, 3], 4], ['r', [3], 3], ['e', [4], 1]];
+// 03/12: bỏ 4★ khỏi hoang dã ngẫu nhiên — mỗi khu mỗi ngày chỉ 1 con 4★ duy nhất (3d-world.js)
+const WILD_PLAN = [['c', [1, 2], 8], ['u', [2, 3], 4], ['r', [3], 3]];
 const MAX_ID = 905;   // loài có ảnh động ổn định
 
 /** Ngày hôm nay theo giờ Việt Nam (YYYY-MM-DD) */
@@ -71,9 +72,25 @@ export function dailyWildPool(cls) {
   return pool;
 }
 
-/** Huyền thoại hôm nay ở Vùng hoang dã: vài loài 4★ (mức 'L') + 1 loài 5★ (mức 'X') */
+/** 03/12: mỗi khu mỗi ngày đúng 1 con 4★ (không huyền thoại) — chỗ đứng & ai bắt được: 3d-shared.js + 3d-game.js */
+export function daily4Star(cls) {
+  const L = candidates(cls, [4]);
+  if (!L.length) return 0;
+  const rnd = seeded('u4', dayKey(), cls);
+  return L[Math.floor(rnd() * L.length)];
+}
+/** 03/12: Huyền thoại 5★ — cứ 2 ngày 1 con duy nhất trên cả bản đồ, ở 1 khu ngẫu nhiên. → { pk, id, cls } */
+export function legend5(pk) {
+  const rnd = seeded('l5', String(pk)), L = [];
+  for (let id = 1; id <= MAX_ID; id++) { const s = species(id); if (s && s.legend && s.stars === 5) L.push(id); }
+  const id = L[Math.floor(rnd() * L.length)] || 0;
+  const cls = ['2', '3', '4', '5', '6'][Math.floor(rnd() * 5)];
+  return { pk, id, cls };
+}
+/** (cũ) Huyền thoại ngẫu nhiên ở Vùng hoang dã — 03/12: TẮT, thay bằng legend5() (1 con / 2 ngày) */
 let _legend = null;
 export function dailyLegendPool() {
+  if (true) return [];
   if (_legend && _legend.day === dayKey()) return _legend.pool;
   const rnd = seeded('legend', dayKey()), l4 = [], l5 = [];
   for (let id = 1; id <= MAX_ID; id++) { const s = species(id); if (s && s.legend && s.stars === 4) l4.push(id); if (s && s.stars === 5) l5.push(id); }
@@ -101,7 +118,7 @@ export function assignLessonPokemon(cls, nodes) {
 }
 
 /** Pokémon hệ Nước hôm nay (bơi ngoài xa bờ, 30/11): mỗi khu một bộ riêng */
-const WATER_PLAN = [['c', [1, 2], 5], ['u', [2, 3], 3], ['r', [3], 2], ['e', [4], 1]];
+const WATER_PLAN = [['c', [1, 2], 5], ['u', [2, 3], 3], ['r', [3], 2]];   // 03/12: bỏ 4★ (chỉ còn 1 con 4★/khu/ngày)
 const _water = new Map();
 export function dailyWaterPool(cls) {
   const key = dayKey() + 'w' + cls;

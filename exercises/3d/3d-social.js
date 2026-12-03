@@ -19,6 +19,8 @@ import { speakEn } from './3d-ui-actions.js';
 import { friendKey } from './3d-friends.js';
 import '../pkm_evolution_data.js';
 import { slotCount, toNextSlot, overflowRefund, keepOnly, SLOT_PER } from './3d-bagrules.js';
+import { natureTag } from './3d-nature.js';
+import { MarkUI } from './3d-markui.js';
 import '../pkm_level_rules.js';          // window.PKM_RULES — luật cấp 1–100, tiến hoá, đá, thả (chung với 2D)
 const RULES = () => window.PKM_RULES;
 
@@ -572,7 +574,8 @@ export const Bag = {
     const teamN = inv.filter(x => x.inTeam).length;
     const st = v => R ? R.stat(v, lv) : (v ?? '?');
     const max = R && lv >= R.LV_MAX, exp = R ? R.exp() : 0;
-    const c1 = R ? R.costFor(lv, 1) : 0, c5 = R ? R.costFor(lv, 5) : 0, n5 = R ? Math.min(5, R.LV_MAX - lv) : 0;
+    const cap = R && R.lvCap ? R.lvCap() : 100, locked = R && lv >= cap && lv < R.LV_MAX;   // 03/12: khoá cấp theo chặng cốt truyện
+    const n5 = R ? Math.min(5, R.LV_MAX - lv, Math.max(0, cap - lv)) : 0, c1 = R ? R.costFor(lv, 1) : 0, c5 = R ? R.costFor(lv, n5) : 0;
     const evo = R ? R.evoInfo(pk) : { final: true, options: [], ready: [], text: '' };
     const needStone = evo.options.some(o => o.stone);
     const evoHtml = !R ? '' : evo.final ? `<div class="bd-evo final">🌟 ${esc(evo.text)}</div>` : `<div class="bd-evo">
@@ -582,11 +585,13 @@ export const Bag = {
         ${needStone ? `<button class="r-btn gray be-buy" id="bd-stone" ${R.dv() < R.STONE_PRICE ? 'disabled' : ''}>💎 Mua Đá Tiến Hoá · ${R.STONE_PRICE} DV <small>(đang có ${R.stones()})</small></button>` : ''}
       </div>`;
     el.innerHTML = `<div class="bd-top"><img src="${IMG(pk.id)}" alt=""><div><b>${esc(pk.name)}</b>
-        <small>Hệ ${esc(pk.type || 'normal')} · <b class="bd-lv">Lv ${lv}${R ? '/' + R.LV_MAX : ''}</b> · CP ${calcCP(b, lv).toLocaleString('vi-VN')}</small>
-        <div class="bd-stats"><span>HP ${st(b.hp)}</span><span>Công ${st(b.atk)}</span><span>Thủ ${st(b.def)}</span><span>Đặc công ${st(b.sAtk || b.atk)}</span></div></div></div>
+        <small>Hệ ${esc(pk.type || 'normal')} · <b class="bd-lv">Lv ${lv}${R ? '/' + cap : ''}</b> · ${esc(natureTag(pk))} · CP ${calcCP(b, lv).toLocaleString('vi-VN')}</small>
+        <div class="bd-stats"><span>HP ${st(b.hp)}</span><span>Công ${st(b.atk)}</span><span>Thủ ${st(b.def)}</span><span>Đặc công ${st(b.sAtk || b.atk)}</span></div>
+        <button class="r-btn" id="bd-mark" style="margin-top:6px">🎨 Tủ chiêu (dấu ấn)</button></div></div>
       ${R ? `<div class="bd-up"><span class="bu-exp">✨ ${exp.toLocaleString('vi-VN')} EXP</span>
-        <button class="r-btn" id="bd-up1" ${max || busy || exp < c1 ? 'disabled' : ''}>${max ? 'Đã Lv.100' : `+1 cấp · ${c1} EXP`}</button>
-        <button class="r-btn" id="bd-up5" ${max || busy || exp < c5 ? 'disabled' : ''}>+${n5} cấp · ${c5} EXP</button></div>` : ''}
+        <button class="r-btn" id="bd-up1" ${max || locked || busy || exp < c1 ? 'disabled' : ''}>${max ? 'Đã Lv.100' : locked ? `🔒 Lv.${cap}` : `+1 cấp · ${c1} EXP`}</button>
+        <button class="r-btn" id="bd-up5" ${max || locked || !n5 || busy || exp < c5 ? 'disabled' : ''}>+${n5} cấp · ${c5} EXP</button></div>
+        ${locked ? `<div class="bd-evo">🔒 Cấp tối đa hiện tại Lv.${cap} — hoàn thành thêm 1 chặng 📖 Cốt truyện để mở Lv.${cap + 1}.</div>` : ''}` : ''}
       ${evoHtml}
       <div class="bd-btns">
         <button class="r-btn" id="bd-lead" ${lead || busy ? 'disabled' : ''}>${lead ? '✓ Đang đi cùng' : '🐾 Cho đi cùng'}</button>
@@ -616,6 +621,14 @@ export const Bag = {
       this.ctx.toast(e.ready.some(o => !o.stone) ? `⬆️ ${r.msg} ✨ ${r.pk.name} đã có thể tiến hoá!` : `⬆️ ${r.msg}`);
       if (lead) this.ctx.setupLead();
     };
+    if ($('bd-mark')) $('bd-mark').onclick = () => MarkUI.open(pk, m => {   // 03/12: dấu ấn chiêu
+      let inv = []; try { inv = JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { /* */ }
+      const r = inv.find(x => x.uid === pk.uid); if (!r) return;
+      r.mark = m; localStorage.setItem('pkm_inventory', JSON.stringify(inv));
+      try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ }
+      if (window.__t3d?.leadData?.uid === pk.uid) window.__t3d.leadData.mark = m;
+      this.ctx.toast(`🎨 Đã lưu dấu ấn chiêu cho ${pk.name}!`);
+    });
     if ($('bd-up1')) $('bd-up1').onclick = () => up(1);
     if ($('bd-up5')) $('bd-up5').onclick = () => up(5);
     if ($('bd-stone')) $('bd-stone').onclick = () => {

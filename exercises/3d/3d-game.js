@@ -19,7 +19,8 @@ import { Coop, CoopBattle } from './3d-coop.js';
 import { Sfx } from './3d-sound.js';
 import { startPlaytime, isOver, lockNow } from './3d-playtime.js';
 import { ALL_CLASSES, loadLessons, findTodayId, getPassed, getTeam, setMission, trainerClass, randomLessonNode, normalizeId } from './3d-data.js';
-import { dailyLegendPool, dailyWaterPool, dayKey } from './3d-daily.js';
+import { dailyLegendPool, dailyWaterPool, dayKey, daily4Star, legend5, seeded } from './3d-daily.js';
+import { Shared, pairKey } from './3d-shared.js';
 import { Dex } from './3d-pokedex.js';
 import { addAura } from './3d-aura.js';
 import { CamPad } from './3d-campad.js';
@@ -57,6 +58,7 @@ import { Rank } from './3d-ui-rank.js';
 import { House } from './3d-vocab-house.js';
 import { LEADERS } from './3d-data-gym.js';
 import { Friends } from './3d-friends.js';
+import { Home } from './3d-home.js';
 import { Party } from './3d-party.js';
 import { findPath, lineClear, nearestOk } from './3d-path.js';
 import { Buddy, BUDDY_REWARD } from './3d-buddy.js';
@@ -64,6 +66,16 @@ import { Perks } from './3d-perks.js';
 import { Tester, isTester } from './3d-tester.js';
 import { Areas } from './3d-areas.js';
 import { refreshFlora } from './3d-world-flora.js';
+import { Stamina } from './3d-stamina.js';
+import { WTree } from './3d-world-tree.js';
+import { SkillUp } from './3d-skill-up.js';
+import { Quests } from './3d-quests.js';
+import { Story } from './3d-story.js';
+import { NAT, randomNature, natureTag } from './3d-nature.js';
+import { catchCheck, addCaught, catchCost } from './3d-capture.js';
+import { Egg } from './3d-egg.js';
+import { randomMark } from './3d-mark.js';
+import { addFloraExclusions } from './3d-world-flora.js';
 const GYM_PKM = Object.fromEntries(Object.entries(LEADERS).map(([c, L]) => [c, L.pkm]));
 
 const AGGRO_R = 6, CHASE_SPEED = 3.6, CALM_AFTER = 20;
@@ -154,7 +166,7 @@ async function main() {
   });
   // 6 vùng đặc thù theo hệ (3d-areas.js)
   Areas.init({
-    S, H, toast, get world() { return S.world; },
+    S, H, toast, get world() { return S.world; }, avoid: () => WTree.list,
     leadTypes: () => species(S.leadData?.id)?.types || [],
     flying: () => Mount.mode === 'fly',
     lessonSpots: () => S.lessons.map(l => l.spot),
@@ -163,14 +175,29 @@ async function main() {
       const add = (k, n) => localStorage.setItem(k, String((parseInt(localStorage.getItem(k), 10) || 0) + n));
       add('pkm_global_dv', r.dv); if (r.stone) add('pkm_evo_stones', r.stone);
       Sfx.win && Sfx.win();
-      toast(`🎁 Rương báu ${A.icon} ${A.name}: +${r.dv} DV${r.stone ? ' · 💎 +1 Đá Tiến Hoá' : ''}! (mỗi ngày 1 lần)`);
+      toast(`🎁 Rương báu ${A.icon} ${A.name}: +${r.dv} DV${r.stone ? ' · 💎 +1 Đá Tiến Hoá' : ''}${r.egg ? ' · 🥚 1 TRỨNG POKÉMON!' : ''} (mỗi ngày 1 rương)`);
+      if (r.egg) setTimeout(() => Egg.show(r.egg), 1200);
+      try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ }
     },
   });
   window.__t3dInArea = (x, z) => !!Areas.at(x, z);
+  // 🌳 Cây Thế Giới ở gần tâm mỗi khu (3d-world-tree.js)
+  WTree.init({
+    S, H, waterY: WATER_Y, toast, speakEn,
+    layout: () => S.world?.layout, landmarks: () => S.world?.landmarks?.items || [],
+    nodesOf: cls => S.data[cls]?.nodes || [], passed: () => getPassed(),
+    ask: cfg => showAsk(cfg),
+    reward: (kn, dv, stone) => {
+      const add = (k, n) => localStorage.setItem(k, String((parseInt(localStorage.getItem(k), 10) || 0) + n));
+      if (kn) add('pkm_global_exp', kn); if (dv) add('pkm_global_dv', dv); if (stone) add('pkm_evo_stones', stone);
+    },
+    stamina: { feed: p => { Stamina.feed(p); if (S.leadRest && Stamina.get(p) >= 60) leadBack(); staminaHud(); }, fill: p => { Stamina.fill(p); if (S.leadRest) leadBack(); staminaHud(); } },
+    sfx: { ok: () => Sfx.select && Sfx.select(), miss: () => Sfx.miss && Sfx.miss(), win: () => Sfx.win && Sfx.win() },
+  });
   // Pokémon đi cùng trò chuyện (3d-buddy.js)
   Buddy.init({
     S, toast,
-    canTalk: () => !!S.world && !!S.lead && window.__t3dReady && !S.battle && !S.ask && !S.swapping && !S.forced && !House.active && !Gym.active
+    canTalk: () => !!S.world && !!S.lead && window.__t3dReady && !S.battle && !S.ask && !S.swapping && !S.forced && !House.active && !Home.active && !Gym.active
       && lessonDoneToday() && !$('bigmap').classList.contains('show') && !document.querySelector('.side-panel.show, #keep-pick'),
     lessonIds: () => [...getPassed().filter(id => !String(id).startsWith('BOSS')), S.todayId].filter(Boolean),
     leadTop: () => { const v = S.lead.worldTop(V()); v.y += 0.25; return v; },
@@ -179,17 +206,20 @@ async function main() {
     onCorrect: rewarded => {
       const lp = S.L.pos, top = S.lead ? S.lead.height * 0.9 + 0.3 : 1;
       S.L.happy = 1;
+      Quests.talk();                                  // 📋 nhiệm vụ: trò chuyện đúng
       for (let i = 0; i < 3; i++) setTimeout(() => emote(Core.scene, V(lp.x, lp.y + top, lp.z), 'heart', 0.34), i * 180);
       if (!rewarded) return;
       localStorage.setItem('pkm_global_dv', String((parseInt(localStorage.getItem('pkm_global_dv'), 10) || 0) + BUDDY_REWARD.dv));
       localStorage.setItem('pkm_global_exp', String((parseInt(localStorage.getItem('pkm_global_exp'), 10) || 0) + BUDDY_REWARD.exp));
       const fkey = 't3d_friend', id = S.leadData.uid || S.leadData.id;
       let fm = {}; try { fm = JSON.parse(localStorage.getItem(fkey)) || {}; } catch (e) { /* */ }
-      fm[id] = Math.min(999, (fm[id] || 0) + Perks.friendGain(Mount.mode)); localStorage.setItem(fkey, JSON.stringify(fm));
+      fm[id] = Math.min(999, (fm[id] || 0) + Perks.friendGain(Mount.mode) * NAT.friend());   // 03/12: Hiền lành ×2 localStorage.setItem(fkey, JSON.stringify(fm));
     },
   });
   SoundUI.init({ tier: () => Perf.tier, onChange: updateSndIcon });
+  SkillUp.init({ toast, leadTypes: () => species(S.leadData?.id)?.types || [], save: () => { try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } } });
   Drawer.init({
+    onSkill: () => SkillUp.open(),
     soundUI: SoundUI,
     zones: ZONES,
     onLessons: () => toggleLessons(true),
@@ -242,7 +272,7 @@ async function main() {
   });
   Guild.init({
     S, H, get world() { return S.world; },
-    canAsk: () => !S.battle && !S.ask && !S.swapping && !House.active && (S.calm || 0) <= 0 && !S.forced && lessonDoneToday() && !Buddy.bubble,
+    canAsk: () => !S.battle && !S.ask && !S.swapping && !House.active && !Home.active && (S.calm || 0) <= 0 && !S.forced && lessonDoneToday() && !Buddy.bubble,
     ask: n => askGuild(n),
   });
   Shop.init({
@@ -257,6 +287,9 @@ async function main() {
     toast,
   });
   Rank.init();
+  Home.init({ S, toast, flash, onExit: () => { S.spotCD = 6; },
+    prepQuiz: () => { const cls = S.todayCls || trainerClass(); if (!S.data || !S.data[cls]) return; const pool = lessonPoolFor(cls); setMission(pool.length ? pool[Math.floor(Math.random() * pool.length)] : randomLessonNode(S.data[cls].nodes), S.data[cls]); }, friends: () => Friends.list(), myKey: () => (Friends.me && Friends.me.key) || `${(localStorage.getItem('trainerName') || 'trainer').toLowerCase().trim()}-${localStorage.getItem('trainerClass') || '0'}` });
+  window.__t3dHome = Home;
   House.init({ S, toast, flash, lessonWords: () => (S.lessons.find(l => l.node.id === S.todayId)?.node.words || []), cls: () => S.todayCls || trainerClass(), onExit: () => { S.spotCD = 6; } });
   Gym.init({ S, H, nearX, toast, resetActs: () => resetActs(), onBadge: () => { if (Rank.isOpen) Rank.render(); } });
   Online.look = lookPayload();
@@ -332,8 +365,10 @@ async function loadWorld() {
   }
   try { S.bagKeep = await chooseKeep(); } catch (e) { console.warn('[bag keep]', e); }
   setupLead();
+  WTree.place();                                   // 🌳 Cây Thế Giới (đặt trước để vùng đặc thù tránh ra)
+  addFloraExclusions(WTree.list.map(t => ({ x: t.x, z: t.z, r: 10 })));
   Areas.place();                                   // 6 vùng đặc thù (vị trí cố định, tránh bài / cổng)
-  window.__t3dGrassSkip = (x, z) => !!Areas.at(x, z);
+  window.__t3dGrassSkip = (x, z) => !!Areas.at(x, z) || !!WTree.near(x, z, 6.5);
   refreshFlora();
   const today = S.lessons.find(l => l.node.id === S.todayId) || S.lessons[0];
   placeNear(today.spot);
@@ -341,6 +376,7 @@ async function loadWorld() {
   S.world.onProgress = null;
   await S.world.warm(S.T.pos.x, S.T.pos.z);
   for (let i = 0; i < WILD_N; i++) spawnMini();
+  syncUniques(true); setInterval(() => syncUniques(false), 60000);   // 03/12: Pokémon 4★/5★ duy nhất
   updateLessonSprites(true);
   S.overview = buildOverview(S.world.layout, 240, () => { S.overviewDone = true; });
   hideLoading();
@@ -587,6 +623,46 @@ function deepSpot(avoid, px, pz, rMin, rMax) {
   }
   return null;
 }
+// ───────── 03/12: Pokémon duy nhất — 4★ mỗi khu mỗi ngày · Huyền thoại 5★ mỗi 2 ngày (3d-shared.js) ─────────
+function uniqueHome(cls, key) {
+  const Z = (S.world.zones || []).find(z => z.cls === cls);
+  if (!Z) return null;
+  const rnd = seeded('uhome', key, dayKey()), pts = (Z.path && Z.path.length ? Z.path : Z.spots) || [];
+  for (let t = 0; t < 24 && pts.length; t++) {
+    const p = pts[Math.floor(pts.length * (0.3 + rnd() * 0.55))], a = rnd() * Math.PI * 2, r = 7 + rnd() * 7;
+    const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+    if (S.world.isWalkable(x, z)) return V(x, 0, z);
+  }
+  return null;
+}
+async function syncUniques(first) {
+  if (!S.world || !S.world.zones) return;
+  await Shared.refresh(first);
+  const want = ALL_CLASSES.map(cls => ({ key: 'l4_' + cls, id: daily4Star(cls), cls, rarity: 'e' }));
+  const L5 = legend5(pairKey());
+  if (L5.id) want.push({ key: 'l5', id: L5.id, cls: L5.cls, rarity: 'L' });
+  for (const u of want) {
+    if (!u.id) continue;
+    const have = S.minis.find(m => m.unique === u.key);
+    if (Shared.taken(u.key)) {
+      if (have && !(S.battle && S.battle.wild === have)) { S.minis.splice(S.minis.indexOf(have), 1); dropMini(have); }
+      continue;
+    }
+    if (have) continue;
+    const home = uniqueHome(u.cls, u.key);
+    if (!home) continue;
+    const m = spawnMini(null, false, { home, id: u.id, rarity: u.rarity, cls: u.cls });
+    if (!m) continue;
+    m.unique = u.key; m.aggro = false; m.zone.radius = 3;
+  }
+  if (first) {
+    const free = want.filter(u => u.id && u.key !== 'l5' && !Shared.taken(u.key)).length;
+    setTimeout(() => {
+      if (free) toast(`⭐ Hôm nay mỗi khu có 1 Pokémon 4★ duy nhất (còn ${free} khu) — ai thu phục trước là của người đó!`);
+      if (L5.id && !Shared.taken('l5')) setTimeout(() => toast(`🌟 Huyền thoại ${species(L5.id)?.name || ''} đang ở khu Lớp ${L5.cls} — 2 ngày mới có 1 con!`), 4500);
+    }, 6000);
+  }
+}
 function spawnMini(reuse, near = false, force = null) {
   const others = [...S.minis.filter(m => m !== reuse && !m.hidden).map(m => m.pos)];
   // giữ khoảng WATER_N con hệ Nước bơi ngoài xa bờ (nếu quanh đây có nước sâu)
@@ -620,6 +696,11 @@ function dropMini(m) {
 function defeatMini(m) {
   m.hidden = true;
   m.p.group.visible = false;
+  if (m.unique) {   // 03/12: con duy nhất — bị thu phục thì mất hẳn, chỉ bị hạ thì lát sau hiện lại đúng chỗ
+    if (m.uniqueCaught) { const i = S.minis.indexOf(m); if (i >= 0) S.minis.splice(i, 1); dropMini(m); }
+    else setTimeout(() => { if (S.minis.includes(m) && !Shared.taken(m.unique)) { m.hidden = false; m.p.group.visible = true; } }, WILD_RESPAWN * 1000);
+    return;
+  }
   setTimeout(() => {
     if (!S.world || !S.minis.includes(m)) return;
     dropMini(m);
@@ -633,7 +714,7 @@ function recycleMinis() {
   let budget = 2;
   for (const m of S.minis) {
     if (budget <= 0) break;
-    if (m.hidden || m.chasing || (S.battle && S.battle.wild === m)) continue;
+    if (m.unique || m.hidden || m.chasing || (S.battle && S.battle.wild === m)) continue;
     if (Math.hypot(m.pos.x - T.x, m.pos.z - T.z) < 100) continue;
     dropMini(m);
     if (spawnMini(m)) budget--;
@@ -852,8 +933,11 @@ function setupLead() {
   S.leadData = byUid || S.team[idx] || inv[0] || { id: 25, name: 'Pikachu', lv: 5, type: 'electric', baseStats: { hp: 35, atk: 55, def: 40, sAtk: 50 }, _borrowed: true };
   $('lead-img').src = IMG(S.leadData.id);
   $('lead-name').textContent = S.leadData.name || 'Pokémon';
-  $('lead-sub').textContent = S.leadData._borrowed ? 'Mượn tạm (túi trống)' : `Lv ${S.leadData.lv || 1} · đang đi cùng`;
+  $('lead-sub').textContent = S.leadData._borrowed ? 'Mượn tạm (túi trống)' : `Lv ${S.leadData.lv || 1} · ${natureTag(S.leadData)}`;   // 03/12: hiện tính cách
   Online.avatar(S.leadData.id);
+  if (!S.leadData._borrowed) Quests.lead(S.leadData.uid || ('id' + S.leadData.id));
+  if (!S.leadData._borrowed) { if (Stamina.tired(S.leadData)) { S.leadRest = true; Stamina.setActive(null); } else { S.leadRest = false; Stamina.setActive(S.leadData); } }
+  setTimeout(staminaHud, 50);
   const same = prev && S.lead && prev.id === S.leadData.id && (prev.uid || '') === (S.leadData.uid || '');
   if (same) return;
   const old = S.lead;
@@ -914,6 +998,7 @@ function clampPos(p) { return p; }            // thế giới không có rìa
 function canGo(x, z) {
   // vùng đặc thù: Pokémon đi cùng phải đúng hệ (đang bay cao thì qua được hết) — 3d-areas.js
   if (Areas.list.length) { const A = Areas.at(x, z); if (A && !Areas.allowed(A)) return false; if (Areas.blocked(x, z)) return false; }
+  if (WTree.blocked(x, z)) return false;           // thân Cây Thế Giới
   if (Mount.on) return Mount.canGo(x, z);
   if (S.world.isWalkable(x, z)) return true;
   // Pokémon hệ Băng đi cùng: đóng băng mặt nước để đi bộ lên
@@ -1021,7 +1106,9 @@ function updateTrainer(dt) {
     if (xr !== S.xrayOn) { S.xrayOn = xr; S.char.setXray(xr); }
   }
   loopEmotes(dt);
-  if (!S.battle && S.lead && !S.swapping && !Mount.on) updateFollower(dt);
+  if (S.leadRest && S.lead) {                  // Pokémon mệt đang nghỉ trong bóng: đi theo vô hình, sẵn sàng hiện lại
+    S.L.pos.copy(S.T.pos); S.lead.group.position.copy(S.T.pos); if (!S.battle) S.lead.group.visible = false;
+  } else if (!S.battle && S.lead && !S.swapping && !Mount.on) updateFollower(dt);
   else if (S.lead && S.L.hopping) { S.L.hopping = false; S.lead.body.position.y = 0; S.lead.mat.rotation = 0; S.lead.animSpeed = 1; }
   const m = S.marker;
   if (m) { m.material.opacity = Math.max(0, m.material.opacity - dt * 1.2); m.scale.setScalar(1 + (1 - m.material.opacity) * 0.6); }
@@ -1219,17 +1306,40 @@ function askBattle(w) {
 }
 /** Nút cưỡi: hiện các kiểu đi cùng dùng được ngay chỗ đang đứng */
 const RIDE_VI = { ride: '🏇 Cưỡi', surf: '🌊 Lướt nước', fly: '🪽 Bay cao', glide: '🪁 Bay rà', tow: '🪢 Kéo chạy theo', hug: '🤗 Ôm', shoulder: '🧸 Ngồi vai' };
+/** Nút ⋯ (Khác): gom Túi, Cưỡi, Bạn bè, Hoạt động, Bài hôm nay. Ngoài màn chỉ còn Soi + Nhiệm vụ (+ Xuống khi đang cưỡi) */
+function setupMoreTray() {
+  const more = document.createElement('button'); more.id = 'btn-more'; more.className = 'map-only'; more.setAttribute('aria-label', 'Các nút khác');
+  more.innerHTML = '<span class="ic">⋯</span><span class="lbl">Khác</span><i class="dot"></i>';
+  const tray = document.createElement('div'); tray.id = 'more-tray'; tray.setAttribute('role', 'menu');
+  document.body.append(more, tray);
+  const ride = document.createElement('button'); ride.id = 'tray-ride';
+  ride.onclick = () => { tray.classList.remove('show'); toggleRideMenu(); };
+  const put = id => { const el = $(id); if (el && el.parentElement !== tray) tray.appendChild(el); };
+  const home = document.createElement('button'); home.id = 'tray-home'; home.innerHTML = '🏠 Về nhà';
+  home.onclick = () => { tray.classList.remove('show'); if (S.battle || House.active || S.swapping) { toast('Xong việc đang làm rồi hãy về nhà nhé!'); return; } if (S.ask) hideAsk(); Home.enter(); };
+  const fill = () => { put('btn-lead'); tray.appendChild(ride); tray.appendChild(home); put('btn-chat'); put('btn-act'); put('btn-today'); };
+  fill(); setTimeout(fill, 1500); setTimeout(fill, 5000);
+  more.onclick = () => { fill(); updateRideBtn(); tray.classList.toggle('show'); };
+  tray.addEventListener('click', e => { if (e.target !== tray && e.target.closest('button')) setTimeout(() => tray.classList.remove('show'), 0); });
+  document.addEventListener('pointerdown', e => { if (!tray.contains(e.target) && e.target !== more && !more.contains(e.target)) tray.classList.remove('show'); }, true);
+  setInterval(() => { const cb = $('chat-badge'); more.classList.toggle('has', !!(cb && cb.classList.contains('on'))); }, 2000);
+}
 function updateRideBtn() {
   const b = $('btn-ride'); if (!b || !S.leadData) return;
   const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.carry;
-  b.style.display = any && !S.battle ? '' : 'none';
-  b.textContent = Mount.on ? '👣 Xuống' : a.fly ? (a.upright ? '🪽 Cõng bay' : '🪽 Cưỡi') : a.ride ? (a.upright ? '🎒 Cõng' : '🏇 Cưỡi') : a.glide ? '🪁 Bay rà' : a.tow ? '🪢 Kéo' : a.surf ? '🌊 Lướt' : '🤗 Ôm';
+  b.style.display = Mount.on && !S.battle ? '' : 'none';              // ngoài màn chỉ hiện nút 👣 Xuống khi đang cưỡi; muốn cưỡi → ⋯ Khác
+  const tr = $('tray-ride'); if (tr) { tr.style.display = !Mount.on ? '' : 'none'; tr.classList.toggle('off', !any || !!S.leadRest); }
+  b.textContent = Mount.on ? '👣 Xuống' : !any ? '🏇 Cưỡi / 🤗 Ôm' : a.fly ? (a.upright ? '🪽 Cõng bay' : '🪽 Cưỡi') : a.ride ? (a.upright ? '🎒 Cõng' : '🏇 Cưỡi') : a.glide ? '🪁 Bay rà' : a.tow ? '🪢 Kéo' : a.surf ? '🌊 Lướt' : '🤗 Ôm';
   b.classList.toggle('on', Mount.on);
+  if (tr) tr.textContent = b.textContent;
 }
 function toggleRideMenu() {
   const pop = $('ride-pop');
   if (Mount.on) { pop.classList.remove('show'); Mount.stop(); updateRideBtn(); return; }
   if (pop.classList.contains('show')) { pop.classList.remove('show'); return; }
+  { const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.carry, s = species(S.leadData.id);
+    if (S.leadRest) { toast(`😴 ${S.leadData.name} đang mệt, nghỉ trong bóng — cho ăn hoặc đợi hồi sức rồi cưỡi / ôm nhé.`); return; }
+    if (!any) { toast(`${s?.name || S.leadData.name} nặng ${s?.kg ?? '?'} kg: quá nặng để ôm (dưới 7 kg) mà chưa đủ to để kéo / cưỡi (từ 20 kg). Tiến hoá lên hoặc cho Pokémon khác đi cùng nhé!`); return; } }
   if (gate('cưỡi / ôm / bay cùng Pokémon')) return;
   const opts = Mount.options();
   if (!opts.length) {
@@ -1244,6 +1354,75 @@ function toggleRideMenu() {
   pop.classList.add('show');
 }
 /** Đã xong bài hôm nay chưa = đã đánh HẾT trận của đúng bài hôm nay trong ngày (thắng hay thua đều được) */
+// ───────────────────────── ⚡ SỨC POKÉMON (02/12) ─────────────────────────
+let staT = 0;
+function staminaHud() {
+  const f = S.leadData && !S.leadData._borrowed ? Stamina.frac(S.leadData) : 1;
+  const bar = document.querySelector('#lead-sta i'); if (!bar) return;
+  bar.style.width = Math.round(f * 100) + '%';
+  bar.style.background = f > 0.5 ? '#3ddc84' : f > 0.2 ? '#ffc83d' : '#ff5a4a';
+  $('lead-av')?.classList.toggle('tired', !!S.leadRest);
+  if (S.leadData && !S.leadData._borrowed) $('lead-sub').textContent = S.leadRest ? `${Stamina.label(S.leadData)} · đang nghỉ trong bóng` : `Lv ${S.leadData.lv || 1} · ${natureTag(S.leadData).split(' ')[0]} · ${Stamina.label(S.leadData)}`;   // 03/12: + biểu tượng tính cách
+}
+function staminaTick(dt) {
+  if (!S.leadData || S.leadData._borrowed || House.active) return;
+  if (!S.leadRest && !S.battle && !S.swapping && window.__t3dReady) {
+    if (Stamina.drain(S.leadData, dt)) onLeadTired();
+  }
+  staT -= dt; if (staT > 0) return; staT = 1;
+  // đang nghỉ mà đã hồi được ≥ 3 phút → tự ra lại
+  if (S.leadRest && Stamina.get(S.leadData) >= 180 && !S.battle) leadBack(`💪 ${S.leadData.name || 'Pokémon'} đã khoẻ lại và ra đi cùng bạn!`);
+  staminaHud();
+}
+function onLeadTired() {
+  const name = S.leadData.name || 'Pokémon';
+  if (Mount.on) Mount.stop(true);
+  S.leadRest = true;
+  Stamina.setActive(null);                       // con này bắt đầu nghỉ (hồi sức trong bóng)
+  const at = S.lead ? S.lead.group.position.clone() : S.T.pos.clone();
+  glow(at.setY(at.y + 0.6), new THREE.Color('#ff6b6b'), 1.2, 0.4);
+  speakEn(`${name} is tired!`);
+  const other = Stamina.bestOther(S.team, S.leadData);
+  if (other) {
+    showAsk({ badge: '⚡ MỆT RỒI', badgeBg: '#ff7a59', badgeFg: '#fff', title: `${name} mệt rồi!`, sub: `${name} về bóng nghỉ (khoảng 15 phút là khoẻ). Đổi sang ${other.name || 'con khác'} đi cùng nhé?`,
+      img: IMG(other.id), yes: `Đổi sang ${other.name || 'con khác'}`, no: 'Mở Túi chọn', onYes: () => switchLead(other), onNo: () => Bag.open() });
+  } else toast(`😴 ${name} mệt rồi — cả đội đều đang nghỉ, bạn đi bộ một mình nhé. Bắt thêm Pokémon để có bạn đi cùng!`);
+  staminaHud();
+}
+function leadBack(msg) {
+  S.leadRest = false;
+  Stamina.setActive(S.leadData);
+  if (S.lead) { S.L.pos.set(S.T.pos.x - 1.2, 0, S.T.pos.z + 1); if (!S.world.isWalkable(S.L.pos.x, S.L.pos.z)) S.L.pos.copy(S.T.pos); S.L.pos.y = H(S.L.pos.x, S.L.pos.z); S.lead.group.position.copy(S.L.pos); S.lead.group.visible = true; S.L.vel = null; }
+  if (msg) toast(msg);
+  staminaHud();
+}
+/** Đổi ngay sang 1 con khác trong đội (không cần mở Túi) */
+function switchLead(p, instant) {
+  if (!p) return;
+  if (p.uid) localStorage.setItem('t3d_lead_uid', p.uid);
+  else { localStorage.removeItem('t3d_lead_uid'); const i = (S.team || []).indexOf(p); if (i >= 0) localStorage.setItem('t3d_lead', String(i)); }
+  const wasRest = S.leadRest;
+  S.leadRest = false;
+  if (instant || wasRest) { const sw = S.swapping; S.swapping = true; setupLead(); S.swapping = sw; }
+  else setupLead();
+  if (S.lead) S.lead.group.visible = true;
+}
+window.__t3dSta = { ensure: () => ensureFreshLead(), Stamina };          // để chạy thử
+/** Trước mỗi trận: con đi cùng hết sức → tự đổi sang con khoẻ nhất trong đội. Cả đội mệt → cho con mệt đánh */
+function ensureFreshLead() {
+  if (!S.leadData || S.leadData._borrowed) return;
+  if (!Stamina.tired(S.leadData) && !S.leadRest) { Stamina.battle(S.leadData); return; }
+  const other = Stamina.bestOther(S.team, S.leadData);
+  if (other) {
+    toast(`⚡ ${S.leadData.name || 'Pokémon'} mệt rồi → ${other.name || 'Pokémon'} ra đánh thay!`);
+    switchLead(other, true);
+    Stamina.battle(S.leadData);
+  } else {
+    toast('😴 Cả đội đều mệt — Pokémon mệt vẫn cố ra đánh!');
+    if (S.lead) { S.lead.group.visible = true; S.lead.group.position.copy(S.L.pos); }
+  }
+}
+
 function lessonDoneToday() {
   if (!S.todayId) return false;
   return localStorage.getItem('t3d_lesson_done') === dayKey() + '|' + S.todayId;
@@ -1296,13 +1475,15 @@ function askGate(g) {
   const box = $('region-pop');
   const here = S.world.zoneAt(S.T.pos.x, S.T.pos.z);
   box.innerHTML = `<div class="rp-h">⚡ Cổng điện — muốn đi đâu?</div>
+    <button class="region-chip" data-z="home">🏠 Về nhà<small>Vườn rau, ao cá, Pokémon</small></button>
     <button class="region-chip" data-z="plaza">🏛️ Quảng trường<small>Nhà thi đấu, cửa hàng…</small></button>
     ${ZONES.map(z => `<button class="region-chip ${here === z ? 'on' : ''}" data-z="${z.cls}">${z.icon} ${z.name}<small>Lớp ${z.cls}</small></button>`).join('')}
     <button class="region-chip stay" data-z="">Ở lại</button>`;
   box.classList.add('show');
   box.querySelectorAll('.region-chip').forEach(b => b.onclick = () => {
     box.classList.remove('show'); S.ask = null; S.portalCD = 4;
-    if (b.dataset.z) travelTo(b.dataset.z);
+    if (b.dataset.z === 'home') Home.enter();
+    else if (b.dataset.z) travelTo(b.dataset.z);
     else { const a = V(S.T.pos.x - nearX(g.x, S.T.pos.x), 0, S.T.pos.z - nearX(g.z, S.T.pos.z)).normalize(); S.T.target = S.T.pos.clone().addScaledVector(a, 3); }
   });
 }
@@ -1338,6 +1519,7 @@ async function teleportXZ(x, z) {
 /** Được thách đấu (hoặc mình thách) và server đã ghép → đấu 1 vs 1 ngay tại chỗ */
 async function startPvp(d) {
   if (House.active) House.exit();
+  if (Home.active) Home.exit();
   if (Gym.isOpen || Gym.active) Gym.close();
   if (Rank.isOpen) Rank.close();
   resetActs();
@@ -1403,6 +1585,7 @@ function missionFor(w) {
 }
 async function startQuickFight(w) {
   resetActs();
+  ensureFreshLead();
   S.T.target = null;
   const M = missionFor(w); setMission(M.node, M.data);
   w.target = null; w.chasing = false; hideAlert(w); w.p.body.position.set(0, 0, 0);
@@ -1418,7 +1601,10 @@ async function startQuickFight(w) {
   w.cooldown = 6; w.forcedFight = false;
   S.calm = CALM_AFTER;
   S.L.pos.copy(S.lead.group.position);
+  if (res.won) Quests.win();
+  if (res.caught && w.unique) { w.uniqueCaught = true; Shared.take(w.unique); }
   if (res.won || res.caught || res.fled) defeatMini(w);
+  return res;
 }
 
 // ───────────────────────── Pokémon HUNG DỮ ─────────────────────────
@@ -1533,6 +1719,7 @@ function aggroUpdate(w, dt) {
 
 async function startBattle(w, co) {
   resetActs();
+  ensureFreshLead();
   S.T.target = null;
   S.mapYaw = Core.CAM.yawGoal;
   const isMini = w.kind === 'mini';
@@ -1574,9 +1761,11 @@ async function startBattle(w, co) {
   S.L.pos.copy(S.lead.group.position);
   Core.CAM.yawGoal = S.mapYaw ?? Math.PI / 4;
   applyViewMode(S.view);
+  if (isMini && res.caught && w.unique) { w.uniqueCaught = true; Shared.take(w.unique); toast(`🏆 Bạn là người đầu tiên thu phục ${w.name || 'Pokémon'} hôm nay!`); }
   if (isMini && (res.won || res.caught || res.fled)) defeatMini(w);
   refreshStatuses();
   if (res.won && !isMini && w.p) glow(w.p.worldTop(V()), new THREE.Color('#2fd07a'), 2.5, 0.8, { grow: 1.8 });
+  if (res.won && !w.isBoss) Quests.win();          // 📋 nhiệm vụ: thắng trận hoang dã
   if (isTodayLesson(w) && lessonDoneToday()) askGoBack();
 }
 
@@ -1584,6 +1773,7 @@ async function startBattle(w, co) {
 async function startDuo(npc, opts = {}) {
   if (S.battle || !S.world) return null;
   resetActs(); hideAsk(); Drawer.toggle(false);
+  ensureFreshLead();
   S.T.target = null;
   S.mapYaw = Core.CAM.yawGoal;
   const M = missionFor({ kind: 'mini', cls: npc.cls || S.todayCls });
@@ -1741,6 +1931,10 @@ function pickGround(r) {
   return V(o.x + d.x * b, 0, o.z + d.z * b);
 }
 function onPointer(e) {
+  if (WTree.active) {                              // đang hái quả Cây Thế Giới: chạm để chọn quả
+    const r0 = Core.canvas.getBoundingClientRect();
+    WTree.tap(new THREE.Vector2(((e.clientX - r0.left) / r0.width) * 2 - 1, -((e.clientY - r0.top) / r0.height) * 2 + 1)); return;
+  }
   if (S.battle || !S.world) return;
   if (S.ask) { const tgt = S.ask.target; if (S.ask.gate) { $('region-pop').classList.remove('show'); S.portalCD = 3; } hideAsk(); if (tgt) tgt.cooldown = 3; }
   const r = Core.canvas.getBoundingClientRect();
@@ -1790,12 +1984,36 @@ function bindHud() {
   updateSndIcon();
   // 02/12: nút 📖 Từ vựng — chạm là vào thẳng Ngôi nhà Từ vựng (ra ngoài là về đúng chỗ đang đứng)
   $('btn-vocab').onclick = () => { if (S.battle || !S.world || House.active) return; if (!gate('làm nhiệm vụ từ vựng')) House.enter(); };
+  // 02/12 tối: 📋 NHIỆM VỤ HÔM NAY (3d-quests.js) + nút ⋯ gom các nút ít dùng
+  Quests.init({
+    lessonDone: () => lessonDoneToday(), vocabDone: () => House.doneToday(), treeDone: () => Object.keys(WTree.state().done || {}).length > 0,
+    goLesson: () => $('btn-today').click(),
+    goVocab: () => { if (S.battle || !S.world || House.active) return; if (!gate('làm nhiệm vụ từ vựng')) House.enter(); },
+    goTree: () => {
+      if (S.battle || !S.world) return;
+      const T = S.T.pos; let best = null;
+      for (const t of WTree.list) { if (WTree.doneToday(t.cls)) continue; const d = Math.hypot(nearX(t.x, T.x) - T.x, nearX(t.z, T.z) - T.z); if (!best || d < best.d) best = { t, d }; }
+      if (!best) { toast('🌳 Hôm nay bạn đã hái hết các Cây Thế Giới rồi!'); return; }
+      const t = best.t, x = nearX(t.x, T.x), z = nearX(t.z, T.z), a = Math.atan2(T.x - x, T.z - z);
+      goTo(V(x + Math.sin(a) * 7.5, 0, z + Math.cos(a) * 7.5));
+      toast(`🌳 Đang đi tới ${t.name} (${t.zone})…`);
+    },
+    toast, sfx: () => Sfx.select && Sfx.select(), save: () => { try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } },
+    storyCard: host => { Egg.card(host); Story.card(host); }, storyDue: () => Story.due() || Story.hasReward() || Egg.pending().length > 0,
+  });
+  setupStory();
+  Egg.init({
+    toast, sfx: () => Sfx.select && Sfx.select(),
+    hatch: async id => { const r = await giveMain(id); if (r.ok && r.rec && Math.random() < 0.1) { r.rec.mark = randomMark(1); patchInv(r.rec.uid, { mark: r.rec.mark }); } if (r.dup) { const k = 'pkm_global_dv'; localStorage.setItem(k, String((parseInt(localStorage.getItem(k), 10) || 0) + r.dv)); try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } } return r; },
+  });
+  setupMoreTray();
   const vocabBtn = () => {
     const b = $('btn-vocab'), t = $('btn-today'); if (!b) return;
     b.classList.toggle('due', !House.doneToday());
     if (t && t.offsetWidth) document.documentElement.style.setProperty('--todayW', t.offsetWidth + 'px');
+    const qb = $('btn-quest'); if (qb && qb.offsetWidth) document.documentElement.style.setProperty('--qW', qb.offsetWidth + 'px');
   };
-  vocabBtn(); setInterval(vocabBtn, 3000);
+  vocabBtn(); setInterval(vocabBtn, 1500);
   $('btn-today').onclick = () => { if (!S.battle && S.world) { const l = S.lessons.find(o => o.node.id === S.todayId); if (l) teleportToLesson(l); } };
   $('btn-lead').onclick = () => { if (!S.battle) Bag.open(); };
   $('btn-dex').onclick = () => scanNearest();
@@ -1924,6 +2142,66 @@ function renderLessonList() {
   $('lp-list').querySelectorAll('.lp-item').forEach(b => b.onclick = () => teleportToLesson(S.lessons[+b.dataset.i]));
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+// ───────────────────────── Cốt truyện (3d-story.js) ─────────────────────────
+let STORY_LESSONS = null;
+/** danh sách bài theo thứ tự cho cốt truyện: từ bài 3011 (3-1-1), lớp 3 → 4 → 5 → 6, hết thì vòng lại */
+function storyLessons() {
+  if (STORY_LESSONS) return STORY_LESSONS;
+  const out = [];
+  for (const cls of ['3', '4', '5', '6']) {
+    const nodes = (S.data[cls]?.nodes || []).filter(n => n.type === 'island' && !(cls === '3' && normalizeId(n.id.split(' ')[0]) < 3011));
+    nodes.sort((a, b) => normalizeId(a.id.split(' ')[0]) - normalizeId(b.id.split(' ')[0]));
+    out.push(...nodes);
+  }
+  return (STORY_LESSONS = out.length ? out : null);
+}
+/** sửa vài trường của 1 con trong túi */
+function patchInv(uid, o) { let inv = []; try { inv = JSON.parse(localStorage.getItem('pkm_inventory')) || []; } catch (e) { /* */ } const r = inv.find(x => x.uid === uid); if (!r) return; Object.assign(r, o); localStorage.setItem('pkm_inventory', JSON.stringify(inv)); try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } }
+/** 03/12: cho 1 Pokémon vào túi chính miễn phí (quà, trứng) → { ok, rec } | { full } | { dup, dv } | { ok:false, reason } */
+async function giveMain(id) {
+  let chk;
+  try { chk = await catchCheck(id); } catch (e) { return { ok: false, reason: 'Lỗi mạng — thử lại sau.' }; }
+  if (chk.ok || (chk.spec && !chk.dup && !/Túi đã đầy/.test(chk.reason || '') && /DV/.test(chk.reason || ''))) {
+    try { return { ok: true, rec: await addCaught(id, chk) }; } catch (e) { return { ok: false, reason: 'Lỗi mạng — thử lại sau.' }; }
+  }
+  if (/Túi đã đầy/.test(chk.reason || '')) return { full: true };
+  if (chk.dup) return { dup: true, dv: catchCost(chk.stars) };
+  return { ok: false, reason: chk.reason };
+}
+function setupStory() {
+  Story.init({
+    toast, sfx: () => Sfx.select && Sfx.select(), save: () => { try { window.savePkmProgressToFirebase?.(); } catch (e) { /* */ } },
+    busy: () => !!S.battle || !S.world,
+    lessonByNo: no => { const L = storyLessons(); if (!L) return null; const n = L[(no - 1) % L.length]; return { id: n.id, title: n.title || n.id }; },
+    lessonDoneToday: id => localStorage.getItem('t3d_lesson_done') === dayKey() + '|' + id,
+    goLesson: id => { const l = S.lessons.find(x => x.node.id === id); if (l) teleportToLesson(l); else toast('Không tìm thấy bài này trên bản đồ.'); },
+    goVocab: () => { if (S.battle || !S.world || House.active) return; if (!gate('làm nhiệm vụ từ vựng')) House.enter(); },
+    goTree: () => $('btn-quest') && Quests.list().find(q => q.id === 'tree')?.go?.(),
+    /** đấu nhanh ngay tại chỗ với 1 Pokémon của bước cốt truyện */
+    fight: async (id) => {
+      if (S.battle || !S.world) return null;
+      let home = null;
+      for (let k = 0; k < 12 && !home; k++) {
+        const a = Math.random() * Math.PI * 2, x = S.T.pos.x + Math.cos(a) * 4.5, z = S.T.pos.z + Math.sin(a) * 4.5;
+        if (S.world.isWalkable(x, z)) home = V(x, 0, z);
+      }
+      if (!home) return null;
+      const m = spawnMini(null, false, { home, id, rarity: 'c', cls: S.todayCls });
+      if (!m) return null;
+      m.aggro = false; m.story = true;
+      await new Promise(r => setTimeout(r, 500));
+      let res = null;
+      try { res = await startQuickFight(m); } catch (e) { console.error(e); }
+      const i = S.minis.indexOf(m); if (i >= 0) { S.minis.splice(i, 1); dropMini(m); }
+      return res || { won: false };
+    },
+    addMain: async id => {
+      const r = await giveMain(id);
+      if (r.ok) return r;
+      return { ok: false, reason: r.full ? 'Túi đầy rồi — thả bớt 1 con rồi nhận nhé.' : r.dup ? 'Bạn đã có Pokémon cùng dòng tiến hoá — chọn con khác nhé.' : (r.reason || 'Lỗi mạng — thử lại sau.') };
+    },
+  });
+}
 async function teleportToLesson(l) {
   if (S.battle || !l) return;
   toggleLessons(false); hideAsk();
@@ -2010,6 +2288,7 @@ function drawArea(g, SZ, R, cx, cz, big) {
     for (const o of pk.dig) { const [x, y] = M(o.x, o.z); if (inside(x, y)) icon('✨', x, y, '#8a6a00', 6.5 * (big ? u : 1)); }
     for (const o of pk.rare) { const [x, y] = M(o.x, o.z); if (!inside(x, y)) continue; g.strokeStyle = `rgba(255,214,64,${1 - ph})`; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(x, y, (5 + ph * 10) * u, 0, 7); g.stroke(); }
   }
+  for (const wt of WTree.list) { const [x, y] = M(wt.x, wt.z); if (inside(x, y)) icon(WTree.doneToday(wt.cls) ? '🌲' : '🌳', x, y, '#2f8f47', 9 * (big ? u * 1.1 : 1)); }
   for (const rm of Rocket.markers()) { const [x, y] = M(rm.x, rm.z); if (inside(x, y)) icon('🚀', x, y, '#c62f25', 8.5 * (big ? u * 1.1 : 1)); }
   for (const r of Online.remotes.values()) { if (Party.isMemberSid(r.sid)) continue; const [x, y] = M(r.pos.x, r.pos.z); if (!inside(x, y)) continue; g.fillStyle = '#4fc3ff'; g.beginPath(); g.arc(x, y, 3.5 * u, 0, 7); g.fill(); }
   Party.drawMini(g, M, SZ);
@@ -2082,6 +2361,7 @@ function bigMapTap(e) {
   const cands = [
     ...Guild.markers().map(m => ({ x: m.x, z: m.z, name: `🏅 Hội quán ${m.name || ''}`.trim(), off: 2.2 })),
     ...Rocket.markers().map(m => ({ x: m.x, z: m.z, name: '🚀 Đội Hoả Tiễn', off: 3 })),
+    ...WTree.list.map(t => ({ x: t.x, z: t.z, name: `🌳 ${t.name}`, off: 7 })),
     ...S.lessons.map(l => ({ x: l.spot.x, z: l.spot.z, name: l.node.id === S.todayId ? '★ Bài hôm nay' : `Bài ${l.node.code}`, off: 2.5 })),
     ...S.world.gates.map(g => ({ x: g.x, z: g.z, name: '🌀 Cổng điện', off: 0 })),
   ].map(c => ({ ...c, x: nearX(c.x, wx), z: nearX(c.z, wz) }))
@@ -2185,8 +2465,8 @@ let hudT = 0, fpsN = 0, fpsT = 0, slowT = 0;
 function tick(dt) {
   Perf.sample(dt, !S.world || !window.__t3dReady);
   if (!S.world || !window.__t3dReady) return;
-  if (House.active) {                        // trong Ngôi nhà Từ vựng: cảnh ngoài tạm dừng
-    House.update(dt); updateEmotes(dt);
+  if (House.active || Home.active) {         // trong Ngôi nhà Từ vựng / Nhà của tôi: cảnh ngoài tạm dừng
+    House.update(dt); Home.update(dt); updateEmotes(dt);
     Ambient.update(dt, { tier: Perf.tier, zone: 'plaza', night: false, weather: null, water: 0, busy: true });
     return;
   }
@@ -2201,13 +2481,15 @@ function tick(dt) {
   if (!S.battle) { Rocket.update(dt); Guild.update(dt); }   // Đội Hoả Tiễn + Hội quán
   forceTick(dt);                                             // luật 4 phút phải đánh 1 trận
   Buddy.update(dt);                                          // Pokémon đi cùng trò chuyện
+  staminaTick(dt);                                           // ⚡ sức Pokémon đi cùng (3d-stamina.js)
   if (S.world && !S.battle) Areas.update(dt);
+  if (S.world) WTree.update(dt);
   Perks.update(dt, Mount.mode, !!S.world && !S.battle && !S.swapping && !House.active && !Gym.active && lessonDoneToday());
   updateTrainer(dt);
   updateEmotes(dt);
   tickGear(dt);
   checkEncounter(dt);
-  if (!S.battle) {
+  if (!S.battle && !WTree.active) {
     Core.CAM.focus.set(S.T.pos.x, Mount.on ? S.trainer.position.y - 0.4 : S.T.pos.y, S.T.pos.z);
     // bay cao: camera lùi xa để thấy cả vùng
     const fc = Mount.mode === 'fly';
@@ -2227,6 +2509,7 @@ function tick(dt) {
 
 main().catch(e => { console.error(e); showLoading('Lỗi khởi động 3D: ' + (e.message || e), true); });
 window.__t3d = S;
+window.__t3dReloadLead = () => { try { if (S.world) setupLead(); } catch (e) { console.error(e); } };   // 03/12: gói quà tân thủ vừa thêm Pokémon khởi đầu
 window.__t3dOnline = Online;
 window.__t3dPerf = Perf;
 window.__t3dSocial = { Friends, Party, Coop, engage: w => engage(w) };

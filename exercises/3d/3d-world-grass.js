@@ -15,11 +15,13 @@ const CELL = 8, NCELL = WORLD / CELL;
 const MAX_CLEAR = 8;
 
 /** 1 khóm = 3 lá cỏ xoè, mỗi lá 3 đốt, cong nhẹ; pháp tuyến hướng lên cho sáng đều như mặt đất */
-function tuftGeometry() {
+function tuftGeometry(nBlades = 5, seg = 3) {
+  // 02/12: số lá + số đốt theo mức đồ hoạ (cỏ chiếm ~65% số tam giác của cả cảnh): 5×3 = 30 · 5×2 = 20 · 3×2 = 12 · 3×1 = 6 tam giác / khóm
   const pos = [], col = [], idx = [];
-  const blades = [[0, 0.06, 0, 1], [1.3, -0.05, 0.1, 0.85], [2.5, 0.1, -0.08, 0.95], [3.8, -0.09, -0.06, 0.75], [5.0, 0.02, 0.12, 0.9]];
+  const all = [[0, 0.06, 0, 1], [1.3, -0.05, 0.1, 0.85], [2.5, 0.1, -0.08, 0.95], [3.8, -0.09, -0.06, 0.75], [5.0, 0.02, 0.12, 0.9]];
+  const blades = nBlades >= 5 ? all : nBlades === 4 ? [all[0], all[1], all[2], all[3]] : [all[0], all[2], all[3]];
   blades.forEach(([rot, ox, oz, hk], bi) => {
-    const base = pos.length / 3, seg = 3, w = 0.085, bend = 0.2 + bi * 0.04;
+    const base = pos.length / 3, w = 0.085 * (nBlades < 5 ? 1.25 : 1), bend = 0.2 + bi * 0.04;
     const c = Math.cos(rot), s = Math.sin(rot);
     for (let i = 0; i <= seg; i++) {
       const t = i / seg, ww = w * (1 - t * 0.88), bz = t * t * bend;
@@ -82,7 +84,8 @@ export class Grass {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 1 });
     mat.forceSinglePass = true;            // trong suốt 2 mặt: vẽ 1 lượt (không thì mặt sau bị lật pháp tuyến → tối)
     this.U = patchSway(mat, { sway: 0.13, upNormal: true });
-    this.mesh = new THREE.InstancedMesh(tuftGeometry(), mat, this.cap);
+    const shape = t.grassShape || (this.D >= 4 ? [5, 3] : this.D >= 3 ? [5, 2] : this.D >= 2 ? [3, 2] : [3, 1]);
+    this.mesh = new THREE.InstancedMesh(tuftGeometry(shape[0], shape[1]), mat, this.cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color());
     this.mesh.count = 0;
