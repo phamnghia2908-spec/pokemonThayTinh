@@ -59,8 +59,10 @@ import { House } from './3d-vocab-house.js';
 import { LEADERS } from './3d-data-gym.js';
 import { Friends } from './3d-friends.js';
 import { Home } from './3d-home.js';
+import { Npc } from './3d-npc.js';
+import { StoryMap } from './3d-story-map.js';      // 04/12 đợt B: nhiệm vụ cốt truyện trên bản đồ
 import { Party } from './3d-party.js';
-import { findPath, lineClear, nearestOk } from './3d-path.js';
+import { planRoute, refine, lineClear, nearestOk } from './3d-path.js';
 import { Buddy, BUDDY_REWARD } from './3d-buddy.js';
 import { Perks } from './3d-perks.js';
 import { Tester, isTester } from './3d-tester.js';
@@ -291,6 +293,8 @@ async function main() {
     prepQuiz: () => { const cls = S.todayCls || trainerClass(); if (!S.data || !S.data[cls]) return; const pool = lessonPoolFor(cls); setMission(pool.length ? pool[Math.floor(Math.random() * pool.length)] : randomLessonNode(S.data[cls].nodes), S.data[cls]); }, friends: () => Friends.list(), myKey: () => (Friends.me && Friends.me.key) || `${(localStorage.getItem('trainerName') || 'trainer').toLowerCase().trim()}-${localStorage.getItem('trainerClass') || '0'}` });
   window.__t3dHome = Home;
   House.init({ S, toast, flash, lessonWords: () => (S.lessons.find(l => l.node.id === S.todayId)?.node.words || []), cls: () => S.todayCls || trainerClass(), onExit: () => { S.spotCD = 6; } });
+  Npc.init({ S, H, nearX, homes: () => S.world && S.world.cityHomes, busy: () => !!S.battle || House.active || Home.active, onTalk: n => !!(window.__t3dNpcTalk && window.__t3dNpcTalk(n)), questMark: n => !!(window.__t3dNpcMark && window.__t3dNpcMark(n)) });
+  window.__t3dNpc = Npc;
   Gym.init({ S, H, nearX, toast, resetActs: () => resetActs(), onBadge: () => { if (Rank.isOpen) Rank.render(); } });
   Online.look = lookPayload();
   Online.waterY = WATER_Y;
@@ -358,6 +362,9 @@ async function loadWorld() {
   refreshStatuses(true);
   if (!S.trainer) S.trainer = makeTrainer();
   Gym.setupNPCs(S.world.plazaSpots);
+  Npc.setup();
+  StoryMap.init({ S, H, nearX, Areas, toast, teleport: (x, z) => teleportXZ(x, z), busy: () => !!S.battle || House.active || Home.active,   // 04/12 đợt B
+    walkTo: pt => { const far = Math.hypot(pt.x - S.T.pos.x, pt.z - S.T.pos.z) > 9; if (!Mount.on) Actions.gait(far ? 'run' : 'walk'); S.T.run = far; S.T.speed = far ? 5.4 : 3.3; goTo(pt); } });
   // Luật Túi 01/12: Pokémon cũ về dạng đầu Lv.1 (đền bù EXP + Đá) · nhiều con hơn số ô → chọn con giữ lại
   if (needsMigrate() && localStorage.getItem('pkm_data_synced') === 'true') {
     showLoading('Đang chuyển Túi Pokémon sang luật mới…');
@@ -1024,7 +1031,7 @@ function goTo(pt) {
   const T = S.T;
   let g = { x: pt.x, z: pt.z };
   if (!okXZ(g.x, g.z)) g = nearestOk(g, okXZ, 14) || g;       // bấm vào gốc cây / vách / mép nước → chỗ gần nhất đứng được
-  T.goal = V(g.x, 0, g.z); T.replans = 0; T.stuckFrom = null;
+  T.goal = V(g.x, 0, g.z); T.replans = 0; T.stuckFrom = null; T.noWay = false; T.stall = 0;
   planPath();
   return T.goal;
 }
@@ -1034,19 +1041,34 @@ function planPath() {
   if (!G) return;
   const d = Math.hypot(G.x - T.pos.x, G.z - T.pos.z);
   if (d < 45 && lineClear(T.pos, G, okXZ)) { T.path = []; setWp(G.x, G.z); return; }
-  const p = findPath(T.pos, G, okXZ);
-  if (!p || !p.length) { T.path = []; setWp(G.x, G.z); return; }        // không tìm được: cứ đi thẳng
-  T.path = p; const f = p.shift(); setWp(f.x, f.z);
+  // 04/12: tìm 2 tầng (gần rồi xa: vòng qua hồ dài, lên đồi) — 3d-path.js planRoute
+  const p = planRoute(T.pos, G, okXZ);
+  if (p.unreachable) T.noWay = true;                    // không có đường tới đích: đi tới chỗ gần nhất rồi dừng, báo 1 câu
+  if (!p.length) { noWay(); return; }
+  T.path = p; nextOnPath();
+}
+/** 04/12: lấy điểm tiếp theo trên đường, chèn đường mịn nếu đi thẳng bị vướng (3d-path.js refine) */
+function nextOnPath() {
+  const T = S.T, r = refine(T.pos, T.path.shift(), okXZ);
+  const f = r.shift(); if (r.length) T.path.unshift(...r);
+  setWp(f.x, f.z);
+}
+/** 04/12: hết đường → dừng hẳn (không chạy thẳng vào vách / nước rồi khựng mãi) */
+function noWay() {
+  const T = S.T, G = T.goal;
+  if (G && Math.hypot(G.x - T.pos.x, G.z - T.pos.z) > 4) toast('🧭 Chưa có đường đi tới chỗ đó — thử bấm chỗ khác gần hơn nhé!');
+  stopWalk();
 }
 /** Tới 1 điểm trên đường: lấy điểm tiếp theo / tìm chặng mới / dừng */
 function nextWaypoint() {
   const T = S.T;
   if (!T.target || !T.target._wp) { T.target = null; T.goal = null; T.path = null; return; }
-  if (T.path && T.path.length) { const p = T.path.shift(); setWp(p.x, p.z); return; }
+  if (T.path && T.path.length) { nextOnPath(); return; }
   const G = T.goal;
+  if (G && Math.hypot(G.x - T.pos.x, G.z - T.pos.z) > 0.6 && T.noWay) { noWay(); return; }
   if (G && Math.hypot(G.x - T.pos.x, G.z - T.pos.z) > 0.6 && T.replans++ < 40) {
     // chặng mới mà không tiến thêm được chút nào → thôi
-    if (T.stuckFrom && Math.hypot(T.stuckFrom.x - T.pos.x, T.stuckFrom.z - T.pos.z) < 0.5) { T.target = null; T.goal = null; return; }
+    if (T.stuckFrom && Math.hypot(T.stuckFrom.x - T.pos.x, T.stuckFrom.z - T.pos.z) < 0.5) { noWay(); return; }
     T.stuckFrom = T.pos.clone();
     planPath(); return;
   }
@@ -1065,10 +1087,10 @@ function updateTrainer(dt) {
       const sp = inW ? 2.3 : T.speed * Mount.speedMul() * Perks.speedMul(Mount.mode);
       const step = Math.min(d, sp * dt);
       const nx = T.pos.x + dx / d * step, nz = T.pos.z + dz / d * step;
-      if (canGo(nx, nz)) { T.pos.x = nx; T.pos.z = nz; }
+      if (canGo(nx, nz) || !canGo(T.pos.x, T.pos.z)) { T.pos.x = nx; T.pos.z = nz; T.stall = 0; }   // 04/12: đang kẹt ở chỗ không đứng được → cho bước ra
       else if (canGo(nx, T.pos.z)) T.pos.x = nx;
       else if (canGo(T.pos.x, nz)) T.pos.z = nz;
-      else if (T.target._wp && T.goal && T.replans++ < 40) planPath();    // vướng → tìm đường lại
+      else if (T.target._wp && T.goal && T.replans++ < 40 && (T.stall = (T.stall || 0) + 1) < 12) planPath();    // vướng → tìm đường lại (04/12: tối đa 12 lần liền không nhích)
       else stopWalk();
       S.trainer.rotation.y = Math.atan2(dx, dz);
       T.walkT += dt * 10;
@@ -1097,7 +1119,7 @@ function updateTrainer(dt) {
   if (S.iceDisc) { S.iceDisc.visible = onIce; if (onIce) S.iceDisc.position.set(T.pos.x, WATER_Y + 0.02, T.pos.z); }
   if (S.lead && !S.lead._sharpReq) S.lead.setSharp(true);         // 02/12: làm nét ảnh con đi cùng (1 lần / con)
   if (Mount.on && !S.battle) Mount.update(dt);          // cưỡi / lướt nước / bay / ôm (3d-mount.js)
-  const seated = Mount.on && Mount.mode !== 'hug' && Mount.mode !== 'shoulder' && Mount.mode !== 'tow';   // bị kéo chạy theo: chân vẫn chạy
+  const seated = Mount.on && Mount.mode !== 'hug' && Mount.mode !== 'shoulder' && Mount.mode !== 'tow' && Mount.mode !== 'assist';   // bị kéo chạy theo: chân vẫn chạy
   if (S.trainerShadow) S.trainerShadow.visible = !inWater && !seated && !(S.char.act === 'lie' || S.char.act === 'sleep');
   if (S.char) {
     S.char.update(dt, S.battle || seated ? 0 : vel, inWater);
@@ -1305,7 +1327,7 @@ function askBattle(w) {
   });
 }
 /** Nút cưỡi: hiện các kiểu đi cùng dùng được ngay chỗ đang đứng */
-const RIDE_VI = { ride: '🏇 Cưỡi', surf: '🌊 Lướt nước', fly: '🪽 Bay cao', glide: '🪁 Bay rà', tow: '🪢 Kéo chạy theo', hug: '🤗 Ôm', shoulder: '🧸 Ngồi vai' };
+const RIDE_VI = { ride: '🏇 Cưỡi', surf: '🌊 Lướt nước', fly: '🪽 Bay cao', glide: '🪁 Bay rà', tow: '🪢 Kéo chạy theo', assist: '🤝 Hỗ trợ', hug: '🤗 Ôm', shoulder: '🧸 Ngồi vai' };
 /** Nút ⋯ (Khác): gom Túi, Cưỡi, Bạn bè, Hoạt động, Bài hôm nay. Ngoài màn chỉ còn Soi + Nhiệm vụ (+ Xuống khi đang cưỡi) */
 function setupMoreTray() {
   const more = document.createElement('button'); more.id = 'btn-more'; more.className = 'map-only'; more.setAttribute('aria-label', 'Các nút khác');
@@ -1326,10 +1348,10 @@ function setupMoreTray() {
 }
 function updateRideBtn() {
   const b = $('btn-ride'); if (!b || !S.leadData) return;
-  const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.carry;
+  const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.assist || a.carry;
   b.style.display = Mount.on && !S.battle ? '' : 'none';              // ngoài màn chỉ hiện nút 👣 Xuống khi đang cưỡi; muốn cưỡi → ⋯ Khác
   const tr = $('tray-ride'); if (tr) { tr.style.display = !Mount.on ? '' : 'none'; tr.classList.toggle('off', !any || !!S.leadRest); }
-  b.textContent = Mount.on ? '👣 Xuống' : !any ? '🏇 Cưỡi / 🤗 Ôm' : a.fly ? (a.upright ? '🪽 Cõng bay' : '🪽 Cưỡi') : a.ride ? (a.upright ? '🎒 Cõng' : '🏇 Cưỡi') : a.glide ? '🪁 Bay rà' : a.tow ? '🪢 Kéo' : a.surf ? '🌊 Lướt' : '🤗 Ôm';
+  b.textContent = Mount.on ? '👣 Xuống' : !any ? '🏇 Cưỡi / 🤗 Ôm' : a.fly ? (a.upright ? '🪽 Cõng bay' : '🪽 Cưỡi') : a.ride ? (a.upright ? '🎒 Cõng' : '🏇 Cưỡi') : a.glide ? '🪁 Bay rà' : a.tow ? '🪢 Kéo' : a.assist ? '🤝 Hỗ trợ' : a.surf ? '🌊 Lướt' : '🤗 Ôm';
   b.classList.toggle('on', Mount.on);
   if (tr) tr.textContent = b.textContent;
 }
@@ -1337,7 +1359,7 @@ function toggleRideMenu() {
   const pop = $('ride-pop');
   if (Mount.on) { pop.classList.remove('show'); Mount.stop(); updateRideBtn(); return; }
   if (pop.classList.contains('show')) { pop.classList.remove('show'); return; }
-  { const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.carry, s = species(S.leadData.id);
+  { const a = abilities(S.leadData.id), any = a.ride || a.surf || a.fly || a.glide || a.tow || a.assist || a.carry, s = species(S.leadData.id);
     if (S.leadRest) { toast(`😴 ${S.leadData.name} đang mệt, nghỉ trong bóng — cho ăn hoặc đợi hồi sức rồi cưỡi / ôm nhé.`); return; }
     if (!any) { toast(`${s?.name || S.leadData.name} nặng ${s?.kg ?? '?'} kg: quá nặng để ôm (dưới 7 kg) mà chưa đủ to để kéo / cưỡi (từ 20 kg). Tiến hoá lên hoặc cho Pokémon khác đi cùng nhé!`); return; } }
   if (gate('cưỡi / ôm / bay cùng Pokémon')) return;
@@ -1593,7 +1615,7 @@ async function startQuickFight(w) {
   Mount.suspend();
   S.battle = q;
   Online.setBusy(true);
-  Online.fx({ k: 'start', wid: w.p.id, x: w.pos.x, z: w.pos.z, stars: w.stars || 1, kind: 'quick' });
+  Online.fx({ k: 'start', wid: w.p.id, x: w.pos.x, z: w.pos.z, stars: w.stars || 1, kind: w.story ? 'story' : 'quick' });   // 04/12: trận cốt truyện chỉ hiện trên máy mình
   const res = await q.run();
   S.battle = null; Mount.resume();
   Online.setBusy(false);
@@ -1942,10 +1964,16 @@ function onPointer(e) {
   ray.setFromCamera(ndc, Core.camera);
   const other = Online.pick(ray);
   if (other) { Online.showCard(other); return; }
-  const vis = [...S.wilds, ...S.minis].filter(w => w.p && w.p.sprite.visible && w.p.group.visible);
-  const hits = ray.intersectObjects(vis.map(w => w.p.sprite), false);
+  const np = Npc.pick(ray);
+  const vis = np ? [] : [...S.wilds, ...S.minis].filter(w => w.p && w.p.sprite.visible && w.p.group.visible);
+  const hits = np ? [] : ray.intersectObjects(vis.map(w => w.p.sprite), false);
   let pt;
-  if (hits.length) { const w = vis.find(o => o.p.sprite === hits[0].object); pt = w.pos.clone().setY(0); w.cooldown = 0; }
+  Npc.pending = null;
+  if (np) {                                         // chạm cư dân → đi tới nói chuyện
+    if (Math.hypot(np.char.group.position.x - S.T.pos.x, np.char.group.position.z - S.T.pos.z) < 2.9) { S.T.target = null; Npc.talk(np); return; }
+    pt = Npc.approach(np, S.T.pos); Npc.want(np);
+  }
+  else if (hits.length) { const w = vis.find(o => o.p.sprite === hits[0].object); pt = w.pos.clone().setY(0); w.cooldown = 0; }
   else pt = pickGround(ray.ray);
   if (!pt) return;
   if (S.lookOpen || S.swapping || Gym.isOpen || Rank.isOpen) return;
@@ -1958,6 +1986,7 @@ function onPointer(e) {
   Actions.close();
   const gpt = hits.length ? pt : goTo(pt);
   if (hits.length) goTo(pt);
+  if (np) Npc.want(np);
   S.marker.position.set(gpt.x, H(gpt.x, gpt.z) + 0.06, gpt.z);
   S.marker.material.opacity = 1;
 }
@@ -2476,7 +2505,7 @@ function tick(dt) {
   S.wilds.forEach(w => updateWild(w, dt));
   S.minis.forEach(m => { updateWild(m, dt); sparkleRare(m, dt); });
   if (S.spin && S.trainer) S.trainer.rotation.y += dt * 0.7;
-  Gym.update(dt);
+  Gym.update(dt); Npc.update(dt); StoryMap.update(dt);
   Party.update(dt);
   if (!S.battle) { Rocket.update(dt); Guild.update(dt); }   // Đội Hoả Tiễn + Hội quán
   forceTick(dt);                                             // luật 4 phút phải đánh 1 trận
@@ -2523,4 +2552,4 @@ Tester.init({
   forceFight: () => { S.fightT = FORCE.sec - 0.5; S.forceWarned = true; },
   buddyNow: () => { Buddy.timer = 0; },
 });
-window.__t3dGo = (x, z) => goTo(V(x, 0, z)); window.__t3dCoreCam = Core.CAM; window.__t3dCam = Core.camera; window.__t3dActs = { doAct, actContext, Actions, setupLead, treeNear, placeAt, Shop, Gym, Rank, House };
+window.__t3dTeleport = (x, z) => teleportXZ(x, z); window.__t3dGo = (x, z) => goTo(V(x, 0, z)); window.__t3dCoreCam = Core.CAM; window.__t3dCam = Core.camera; window.__t3dActs = { doAct, actContext, Actions, setupLead, treeNear, placeAt, Shop, Gym, Rank, House };

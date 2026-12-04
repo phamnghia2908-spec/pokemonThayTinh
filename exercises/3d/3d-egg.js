@@ -81,6 +81,6 @@ export const Egg = {
     el.className = 'qstory'; el.style.background = 'linear-gradient(135deg,#6b4a00,#3a2a00)';
     el.innerHTML = `<span class="i">🥚</span><div class="t"><small>TRỨNG CHỜ NỞ</small><b>Bạn có ${a.length} trứng Pokémon</b><small>Cần 1 ô trống trong túi</small></div><button data-egg>Nở</button>`;
     host.insertBefore(el, host.children[1] || null);
-    el.querySelector('[data-egg]').onclick = () => { document.getElementById('qp')?.classList.remove('show'); this.show(a[0], true); };
+    el.querySelector('[data-egg]').onclick = () => { document.getElementById('t3d-qp')?.classList.remove('show'); this.show(a[0], true); };
   },
 };

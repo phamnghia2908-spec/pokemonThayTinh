@@ -102,7 +102,7 @@ export function buildOpenWorld(scene, classNodes, tierKey, onProgress) {
   }
 
   const api = {
-    layout, zones: layout.zones, gates: layout.gates, plaza: { ...PLAZA }, plazaSpots: plaza.spots,
+    layout, zones: layout.zones, gates: layout.gates, plaza: { ...PLAZA }, plazaSpots: plaza.spots, cityHomes: plaza.homes,
     waterY: WATER_Y, biome: { hemiGround: '#5a7a3a' },
     sky: Sky, weather: WorldWeather, landmarks: marks,
     onNight: null,

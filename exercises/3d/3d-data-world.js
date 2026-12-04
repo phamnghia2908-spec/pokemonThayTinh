@@ -11,7 +11,7 @@ export { WORLD } from './3d-world-noise.js';
 export const CHUNK = 48;                    // mỗi mảnh đất 48 × 48 m (960 / 48 = 20 mảnh mỗi cạnh)
 export const WATER_Y = -0.55;               // mặt nước chung (biển, hồ)
 
-export const PLAZA = { x: 0, z: 0, r: 46 };  // quảng trường giữa, bán kính lát đá
+export const PLAZA = { x: 0, z: 0, r: 70 };  // 03/12: quảng trường → THÀNH PHỐ (46 → 70 m)
 export const ZONE_RING = 270;               // tâm các khu cách quảng trường bao xa
 export const ZONE_R = 135;                  // bán kính mỗi khu
 

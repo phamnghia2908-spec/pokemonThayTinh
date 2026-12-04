@@ -9,6 +9,8 @@
  *   - KÉO NGƯỜI CHẠY THEO (01/12 tối): trên cạn, ≥ 20 kg mà không cưỡi được — Pokémon chạy trước, người nắm dây chạy theo sau.
  *   - Bay cao chở người ≥ 50 kg + cao ≥ 2 m: người NGỒI TRÊN LƯNG (không treo chân nữa).
  *   - Ôm trước ngực / ngồi trên vai: Pokémon < 7 kg.
+ *   - 🤝 HỖ TRỢ (04/12/2026): Pokémon 7 kg tới dưới 20 kg chạy sát ngang hông, cả 2 cùng chạy nhanh hơn (×1,25,
+ *     yếu hơn Kéo ×1,3). Đang Hỗ trợ thì KHÔNG tìm đồ ✨ (3d-perks.js chỉ tìm đồ khi đi theo thường).
  *   Luật chi tiết: 3d-pokedex.js → moveRules().
  *  Dù đang đi bằng gì vẫn có thể bị quái / NPC tấn công: vào trận thì tạm xuống, xong trận tự lên lại.
  *  Bạn bè online thấy mình đang cưỡi (gửi qua Online.act: ride / surf / fly / hug / shoulder).
@@ -24,8 +26,8 @@ import { isUpright, bodyShape } from './3d-data-shape.js';
 import { NAT } from './3d-nature.js';
 
 export const FLY_H = 20, GLIDE_H = 2.5, GLIDE_KG = 20;
-export const MOUNT_ACTS = { ride: 1, surf: 1, fly: 1, glide: 1, tow: 1, hug: 1, shoulder: 1 };
-const SPEED = { ride: 1.5, surf: 1.35, fly: 2.2, glide: 1.6, tow: 1.3, hug: 1, shoulder: 1 };
+export const MOUNT_ACTS = { ride: 1, surf: 1, fly: 1, glide: 1, tow: 1, assist: 1, hug: 1, shoulder: 1 };
+const SPEED = { ride: 1.5, surf: 1.35, fly: 2.2, glide: 1.6, tow: 1.3, assist: 1.25, hug: 1, shoulder: 1 };
 
 /** Lời đọc tiếng Anh + nghĩa (hiện như thẻ hoạt động) */
 export const MOUNT_SAY = {
@@ -34,6 +36,7 @@ export const MOUNT_SAY = {
   surf:     { icon: '🌊', word: 'Surf!',  say: "I'm surfing on {n}!",       vi: 'Lướt nước trên lưng {n}' },
   fly:      { icon: '🪽', word: 'Fly!',   say: "I'm flying on {n}!",        vi: 'Bay cao trên lưng {n}' },
   tow:      { icon: '🪢', word: 'Pull!',  say: '{n} is pulling me!',        vi: '{n} kéo mình chạy theo' },
+  assist:   { icon: '🤝', word: 'Run together!', say: '{n} is helping me run!', vi: '{n} giúp mình chạy nhanh' },
   glide:    { icon: '🪁', word: 'Glide!', say: '{n} is carrying me!',        vi: '{n} kéo mình bay rà' },
   hug:      { icon: '🤗', word: 'Hug',    say: "I'm holding {n}.",          vi: 'Ôm {n}' },
   shoulder: { icon: '🧸', word: 'Shoulder', say: '{n} is on my shoulder.',  vi: '{n} ngồi trên vai' },
@@ -80,6 +83,14 @@ export function placeMounted(mode, charGroup, lead, x, z, baseY, yaw) {
     r.position.copy(A).add(B).multiplyScalar(0.5);
     r.scale.set(1, len, 1);
     r.quaternion.setFromUnitVectors(UP, B.sub(A).normalize());
+    return;
+  }
+  if (mode === 'assist') {
+    // 🤝 HỖ TRỢ: Pokémon chạy sát ngang hông PHẢI người (hơi lên trước), không dây; cả 2 cùng bước
+    releaseLead(lead); lead.noHover = true;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw), gap = 0.75 + (lead.width || 1) * 0.3;
+    lead.group.position.set(x - rx * gap + hx * 0.25, baseY, z - rz * gap + hz * 0.25);
+    charGroup.position.set(x, baseY, z);
     return;
   }
   if (mode === 'hug' || mode === 'shoulder') {
@@ -203,7 +214,7 @@ export function placeMounted(mode, charGroup, lead, x, z, baseY, yaw) {
   if (chibi && sideW > 0.5) chibi.hideFar(side > 0 ? 'L' : 'R');
   charGroup.position.copy(P0);
 }
-export const poseOf = (m, up) => m === 'glide' ? 'hang' : (m === 'fly' || m === 'ride' || m === 'surf') && up ? 'piggy' : m === 'fly' ? 'fly' : m === 'tow' ? 'tow' : m === 'hug' ? 'hug' : m === 'shoulder' ? null : m === 'surf' ? 'ride' : 'ride';
+export const poseOf = (m, up) => m === 'assist' ? null : m === 'glide' ? 'hang' : (m === 'fly' || m === 'ride' || m === 'surf') && up ? 'piggy' : m === 'fly' ? 'fly' : m === 'tow' ? 'tow' : m === 'hug' ? 'hug' : m === 'shoulder' ? null : m === 'surf' ? 'ride' : 'ride';
 export function releaseLead(lead) {
   if (!lead) return;
   lead.noHover = false;
@@ -239,6 +250,7 @@ export const Mount = {
     if (a.fly) out.push('fly');
     if (a.glide) out.push('glide');
     if (a.tow && !inWater) out.push('tow');
+    if (a.assist && !inWater) out.push('assist');
     if (a.carry && !inWater) out.push('hug', 'shoulder');
     return out;
   },
@@ -361,6 +373,19 @@ export const Mount = {
       const v = S.T.vel || 0;
       S.lead.body.position.y = Math.abs(Math.sin(Core.time * 8)) * 0.1 * Math.min(1, v / 2);
       S.lead.animSpeed = v > 0.3 ? 1.6 : 1;
+    } else if (S.lead && this.mode === 'assist') {
+      // cả 2 cùng chạy: Pokémon nhún theo nhịp bước, chân vàng lấp lánh + bụi gió phía sau
+      S.L.pos.copy(S.lead.group.position);
+      const v = S.T.vel || 0, yaw = S.trainer.rotation.y;
+      if (v > 0.3) S.lead.faceByVelocity(Math.sin(yaw), Math.cos(yaw));
+      S.lead.body.position.y = Math.abs(Math.sin(Core.time * 9)) * 0.14 * Math.min(1, v / 2);
+      S.lead.animSpeed = v > 0.3 ? 1.7 : 1;
+      this.glowT = (this.glowT || 0) - dt;
+      if (v > 1.5 && this.glowT <= 0 && (Core.fxK ?? 1) > 0.25) {
+        this.glowT = 0.12;
+        const back = new THREE.Vector3(-Math.sin(yaw), 0.25, -Math.cos(yaw));
+        for (const P of [T, S.L.pos]) emit({ pos: new THREE.Vector3(P.x - Math.sin(yaw) * 0.3, g + 0.12, P.z - Math.cos(yaw) * 0.3), count: 2, dir: back, cone: 0.5, speed: [0.5, 1.2], colors: [new THREE.Color('#ffe37a'), new THREE.Color('#fff6c8')], life: [0.35, 0.6], size: [0.16, 0.04], gravity: -0.3, drag: 2 });
+      }
     } else if (S.lead && (this.mode === 'ride' || this.mode === 'surf')) {
       S.L.pos.set(T.x, base, T.z);
       const yaw = S.trainer.rotation.y;

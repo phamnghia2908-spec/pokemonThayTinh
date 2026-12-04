@@ -9,6 +9,7 @@
  *    đấu (đánh nhanh ngay tại chỗ với Pokémon của bước); làm bài (đi tới đúng bài, đánh xong tự tính).
  *  • Đội phụ: Pokémon nhận trong truyện — không lên cấp, sang vùng mới làm lại từ đầu (giữ Pikachu).
  *  • Thưởng hết vùng: chọn 1 trong 3 Pokémon 4★/5★ của vùng; hết 4 vùng đầu và hết cả hành trình: thêm 1 Huyền thoại.
+ *  • 04/12 (đợt B): Story.onPlay / Story.onStep do 3d-story-map.js gắn vào — nhiệm vụ diễn ra trên bản đồ, bên cạnh NPC.
  *  Lưu: localStorage t3d_story (đồng bộ Firebase qua pkm_sync_progress.js)
  */
 import { STORY_RULES, STORY_REGIONS, STORY_REWARDS, STORY_NPCS, STORY_TOTAL, loadStoryRegion, regionOfQuest } from './3d-story-data.js';
@@ -28,8 +29,22 @@ const shuffle = (a, seed) => { const r = a.slice(); let s = seed || (Math.random
 
 function load() {
   let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* */ }
-  return Object.assign({ no: 1, step: 0, doneDay: '', side: [], region: 'kanto', rw: {}, lessonId: null, seen: 0 }, o || {});
+  const st = Object.assign({ no: 1, step: 0, doneDay: '', side: [], region: 'kanto', rw: {}, lessonId: null, seen: 0 }, o && typeof o === 'object' ? o : {});
+  // 04/12: dữ liệu cũ / hỏng → bù lại cho đúng kiểu, tránh bảng tối màn hình
+  st.no = Math.max(1, parseInt(st.no, 10) || 1); st.step = Math.max(0, parseInt(st.step, 10) || 0);
+  if (typeof st.doneDay !== 'string') st.doneDay = '';
+  st.side = Array.isArray(st.side) ? st.side.filter(x => x && typeof x === 'object' && x.id) : [];
+  if (!st.rw || typeof st.rw !== 'object' || Array.isArray(st.rw)) st.rw = {};
+  return st;
 }
+/** bảng/khung bị lỗi → hiện thông báo thay vì màn hình tối trống */
+const errBox = (el, e, onClose) => {
+  console.error('[Cốt truyện]', e);
+  el.innerHTML = `<div class="dc" style="background:#fffdf5;color:#1b2433;border-radius:22px;padding:16px;max-width:520px"><b>⚠️ Nhiệm vụ cốt truyện bị lỗi</b>
+    <p style="font-size:13px;margin:8px 0">${esc(e && e.message || e)}</p><small>Chụp lại màn hình này gửi thầy/cô nhé.</small><br>
+    <button data-x style="margin-top:10px;padding:8px 18px;border-radius:14px;background:#2b4f9e;color:#fff;font-weight:900">Đóng</button></div>`;
+  el.querySelector('[data-x]').onclick = onClose;
+};
 
 // vai NPC → hình đại diện
 const NPC_ROLE = Object.fromEntries(STORY_NPCS.map(n => [n.name, n.role]));
@@ -138,7 +153,7 @@ export const Story = {
     window.addEventListener('t3d-lesson-done', e => this.onLesson(e.detail));
     // 03/12: nhiệm vụ chính tuyến được ưu tiên — dải nhắc cố định, tự mở mỗi ngày, nhắc lại mỗi 10 phút
     const strip = document.createElement('button'); strip.id = 'st-strip'; strip.type = 'button';
-    strip.onclick = () => this.open(); document.body.appendChild(strip); this.strip = strip;
+    strip.onclick = () => (this.due() && this.onPlay) ? this.play() : this.open(); document.body.appendChild(strip); this.strip = strip;   // 04/12 đợt B: bấm dải nhắc → đi tới NPC
     this.prepare().then(() => this.updateStrip());
     setInterval(() => this.updateStrip(), 2000);
     setTimeout(() => {
@@ -198,13 +213,14 @@ export const Story = {
     }
     el.innerHTML = `<span class="i">📖</span><div class="t"><small>CỐT TRUYỆN HÔM NAY</small><b>${title}</b><small>${sub}</small></div>${btn}`;
     host.insertBefore(el, host.children[1] || null);
-    el.querySelector('[data-st]')?.addEventListener('click', () => { document.getElementById('qp')?.classList.remove('show'); this.open(); });
+    el.querySelector('[data-st]')?.addEventListener('click', () => { document.getElementById('t3d-qp')?.classList.remove('show'); this.open(); });
   },
 
   // ───────── bảng cốt truyện ─────────
   async open() {
     if (!this.quest && !this.finished()) await this.prepare();
-    this.panel.classList.add('show'); this.render();
+    this.panel.classList.add('show');
+    try { this.render(); } catch (e) { errBox(this.panel, e, () => this.close()); }
   },
   close() { this.panel.classList.remove('show'); },
   render() {
@@ -283,6 +299,8 @@ export const Story = {
     if (!this.due()) { this.open(); return; }
     if (!this.quest) await this.prepare();
     if (!this.quest) return;
+    try { if (this.onPlay && this.onPlay()) return; }  // 04/12 đợt B: nhiệm vụ diễn ra trên bản đồ (3d-story-map.js)
+    catch (e) { console.error('[Cốt truyện] map', e); }  // lỗi bên bản đồ → chạy kiểu bảng như cũ
     this.dlg.classList.add('show');
     this.runStep();
   },
@@ -291,7 +309,8 @@ export const Story = {
     const q = this.quest, i = this.st.step;
     if (!q) return;
     if (i >= q.steps.length) { this.complete(); return; }
-    this.drawStep(q.steps[i], i);
+    try { if (this.onStep && this.onStep(q.steps[i], i)) return; } catch (e) { console.error('[Cốt truyện] map', e); }   // 04/12 đợt B: bước nói chuyện diễn ngay bên NPC trên bản đồ
+    try { this.drawStep(q.steps[i], i); } catch (e) { this.dlg.classList.add('show'); errBox(this.dlg, e, () => this.hideDlg()); }
   },
   next() {
     this.st.step++; this.save();
@@ -514,3 +533,4 @@ export const Story = {
     await this.prepare();
   },
 };
+export { FIGHT, STEP_VI };

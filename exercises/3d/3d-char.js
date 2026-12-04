@@ -60,9 +60,11 @@ export function cleanLook(l) {
   o.hair = Math.max(0, Math.min(HAIRS.length - 1, o.hair | 0));
   o.style = Math.max(0, Math.min(2, o.style | 0));
   if (!l || !l.outfit) delete o.outfit;              // bộ đồ riêng (NPC: Đội Hoả Tiễn, Hội quán…)
+  if (!l || !l.hairC) delete o.hairC;                // NPC: màu tóc / da riêng (bạc, hồng, xanh lá…)
+  if (!l || !l.skinC) delete o.skinC;
   return o;
 }
-export const lookKey = l => `${l.g}${l.skin}${l.hair}${l.style}${l.outfit ? JSON.stringify(l.outfit) : ''}`;
+export const lookKey = l => `${l.g}${l.skin}${l.hair}${l.style}${l.outfit ? JSON.stringify(l.outfit) : ''}${l.hairC || ''}${l.skinC || ''}`;
 export function loadLook() { try { const l = JSON.parse(localStorage.getItem('t3d_look')); return l ? cleanLook(l) : null; } catch (e) { return null; } }
 export function saveLook(l) { localStorage.setItem('t3d_look', JSON.stringify(cleanLook(l))); }
 
@@ -74,7 +76,7 @@ const GEO = new Map();
 function buildParts(look) {
   const key = lookKey(look);
   if (GEO.has(key)) return GEO.get(key);
-  const skin = SKINS[look.skin], hair = HAIRS[look.hair], O = look.outfit ? { ...OUTFIT[look.g], ...look.outfit } : OUTFIT[look.g], girl = look.g === 'f';
+  const skin = look.skinC || SKINS[look.skin], hair = look.hairC || HAIRS[look.hair], O = look.outfit ? { ...OUTFIT[look.g], ...look.outfit } : OUTFIT[look.g], girl = look.g === 'f';
   const style = STYLES[look.g][look.style].key;
   const darker = c => '#' + new THREE.Color(c).multiplyScalar(0.72).getHexString();
 

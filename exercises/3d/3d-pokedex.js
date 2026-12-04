@@ -41,13 +41,14 @@ const TYPE_COLOR = {
  *   - Lướt nước: hệ Nước / Rồng · Ôm, ngồi vai: < 7 kg */
 export const RIDE_KG = 50, CARRY_KG = 7, PULL_KG = 20, RIDE_H = 1.6, FLY_MIN_H = 2;
 export function moveRules(s) {
-  if (!s) return { ride: false, surf: false, fly: false, glide: false, tow: false, carry: false, upright: false, h: 0 };
+  if (!s) return { ride: false, surf: false, fly: false, glide: false, tow: false, assist: false, carry: false, upright: false, h: 0 };
   const h = displayHeight(s.id) || 0, flier = s.types.includes('flying');
   const ride = s.kg >= RIDE_KG && h >= RIDE_H;
   const fly = flier && s.kg >= RIDE_KG && h >= FLY_MIN_H;
   const glide = flier && !fly && s.kg >= PULL_KG && h >= RIDE_H;
   const tow = !ride && !glide && !fly && s.kg >= PULL_KG;
-  return { h, upright: isUpright(s.id), ride, fly, glide, tow, surf: s.types.includes('water') || s.types.includes('dragon'), carry: s.kg < CARRY_KG };
+  const assist = s.kg >= CARRY_KG && s.kg < PULL_KG;          // 04/12: 🤝 Hỗ trợ — 7 kg tới dưới 20 kg chạy cùng, cả 2 nhanh hơn
+  return { h, upright: isUpright(s.id), ride, fly, glide, tow, assist, surf: s.types.includes('water') || s.types.includes('dragon'), carry: s.kg < CARRY_KG };
 }
 export function mobility(s) {
   if (!s) return [];
@@ -58,6 +59,7 @@ export function mobility(s) {
   if (r.fly) out.push({ k: 'fly', ic: '🪽', vi: 'Bay cao chở người', en: 'fly' });
   if (r.glide) out.push({ k: 'glide', ic: '🪁', vi: 'Kéo người bay rà', en: 'glide' });
   if (s.kg < CARRY_KG) out.push({ k: 'scout', ic: '🔭', vi: 'Trinh sát (khi ôm)', en: 'scout' });
+  if (s.kg >= CARRY_KG && s.kg < 20) out.push({ k: 'assist', ic: '🤝', vi: 'Hỗ trợ chạy nhanh', en: 'support' });
   if (s.kg >= CARRY_KG && s.kg < 20) out.push({ k: 'dig', ic: '⛏️', vi: 'Tìm đồ lấp lánh', en: 'dig' });
   if (s.kg < CARRY_KG) out.push({ k: 'carry', ic: '🤗', vi: 'Ôm / ngồi vai', en: 'carry' });
   return out;

@@ -6,6 +6,8 @@
  *  - Người chơi khác: nhân vật chibi (đúng ngoại hình bạn ấy chọn, có dáng đi/chạy + hoạt động)
  *    + Pokémon đi cùng + tên; ⚔️ khi đang đấu.
  *  - Cách B: bạn khác đánh quái → máy mình hiện con quái đó tại chỗ + phát lại chiêu / ném bóng.
+ *  - 04/12 (chống lag, thầy chốt): trận ĐÁNH BÀI / bài trùm / trận CỐT TRUYỆN chỉ hiện trên máy mình. Bạn khác chỉ thấy
+ *    biểu tượng 📚 "đang làm nhiệm vụ" trên đầu, không có quái, không có chiêu; máy mình cũng không gửi chiêu lên mạng.
  *  - Máy yếu (3d-perf.js): chỉ vẽ vài người gần nhất, có thể bỏ Pokémon đi cùng & hiệu ứng.
  *  - Server: pkm_world3d_server.js (sự kiện w3:*) + server.js (thách đấu / trận đấu như cũ).
  *  - Không có mạng / bị chặn → game vẫn chơi một mình bình thường.
@@ -24,6 +26,8 @@ import { Chibi, emote } from './3d-char.js';
 import { dressChibi } from './3d-char-gear.js';
 import { gearFromLook } from './3d-data-gear.js';
 
+/** các kiểu trận chỉ hiện trên máy mình (chống lag khi nhiều bạn cùng làm 1 bài) */
+const PRIVATE_FIGHT = new Set(['lesson', 'boss', 'story']);
 const SERVER_URL = window.PKM_SERVER_URL || 'https://server-battle.onrender.com';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
@@ -77,6 +81,9 @@ class Remote {
     this.icon = textSprite([{ text: '⚔', font: '900 56px system-ui, sans-serif', color: '#fff' }], { w: 96, h: 96, bg: '#e5483b' });
     this.icon.scale.setScalar(0.7); this.icon.position.y = 2.9; this.icon.visible = false;
     this.group.add(this.icon);
+    this.book = textSprite([{ text: '📚', font: '900 56px system-ui, sans-serif', color: '#fff' }], { w: 96, h: 96, bg: '#2b4f9e' });
+    this.book.scale.setScalar(0.7); this.book.position.y = 2.9; this.book.visible = false;
+    this.group.add(this.book);
     Core.scene.add(this.group);
     this.lead = null; this.leadPos = this.pos.clone();
     this.ghost = null; this.fight = null; this.queue = Promise.resolve();
@@ -91,7 +98,7 @@ class Remote {
   }
   setStatus(st) {
     this.status = st;
-    this.icon.visible = st === 'in_match' || !!this.fight;
+    this.icon.visible = st === 'in_match' || (!!this.fight && !PRIVATE_FIGHT.has(this.fight.kind));
   }
   ensureLead() {
     if (this.lead || !this.pkmId) return;
@@ -175,6 +182,7 @@ class Remote {
     this.endFight(true);
     if (this.inCoop) return;                       // đang đánh cùng mình: trận đã vẽ sẵn
     this.fight = f;
+    if (PRIVATE_FIGHT.has(f.kind)) { this.book.visible = true; this.icon.visible = false; return; }     // đang làm bài / nhiệm vụ: chỉ hiện 📚
     this.icon.visible = true;
     if (!this.ctx.fxAllowed()) return;
     const g = new PkmSprite(f.wid, { scale: f.kind === 'boss' ? 1.4 : f.kind === 'lesson' ? 1 : 0.75 });
@@ -202,7 +210,7 @@ class Remote {
     });
   }
   endFight(silent) {
-    this.fight = null;
+    this.fight = null; this.book.visible = false;
     this.icon.visible = this.status === 'in_match';
     const g = this.ghost; this.ghost = null;
     if (!g) return;
@@ -371,6 +379,9 @@ export const Online = {
   setBusy(v) { this.busy = !!v; const s = this.socket; if (s && s.connected) s.emit('presence:status', { busy: this.busy }); },
   fx(o) {
     const s = this.socket; if (!(s && s.connected && this.sid)) return;
+    if (o.k === 'start') this._quiet = PRIVATE_FIGHT.has(o.kind);
+    else if (o.k === 'end') this._quiet = false;
+    else if (this._quiet) return;                    // trận riêng (đánh bài / cốt truyện): không gửi chiêu, ném bóng
     if (o.x != null) { const [wx, wz] = this.toWire(o.x, o.z); o = { ...o, x: wx, z: wz }; }
     s.emit('w3:fx', o);
   },

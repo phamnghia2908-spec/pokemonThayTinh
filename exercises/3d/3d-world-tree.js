@@ -17,6 +17,7 @@ import { nearX, wrap } from './3d-world-noise.js';
 import { glow, sparkBurst, tween } from './3d-skill.js';
 import { dayKey, seeded } from './3d-daily.js';
 import { ensureVocabRows } from './3d-data.js';
+import { groundWalkable } from './3d-world-terrain.js';
 
 export const KN_EACH = 5, KN_ALL = 40, DV_ALL = 20, NEED = 5, FRUITS = 8;
 const BUILD_R = 230, DROP_R = 280, ASK_R = 9, TRUNK_R = 2.3;
@@ -81,7 +82,7 @@ export const WTree = {
     const marks = this.ctx.landmarks() || [];
     for (const Z of L.zones) {
       const look = LOOK[Z.key]; if (!look) continue;
-      let best = null;
+      const cand = [];
       for (let r = 0; r <= 80; r += 4) for (let k = 0; k < (r ? 24 : 1); k++) {
         const a = k / 24 * Math.PI * 2, x = wrap(Z.x + Math.cos(a) * r), z = wrap(Z.z + Math.sin(a) * r);
         const pd = L.pathDist(x, z); if (pd < 10) continue;
@@ -93,11 +94,52 @@ export const WTree = {
         for (let i = 0; i < 8; i++) { const b = i / 8 * Math.PI * 2, h = this.ctx.H(x + Math.cos(b) * 7, z + Math.sin(b) * 7); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); if (h < this.ctx.waterY + 0.6) low = true; }
         if (low) continue;
         const sc = r + Math.abs(pd - 13) * 0.6 + (hmax - hmin) * 3;      // gần tâm khu, sát đường bài vừa phải, đất bằng
-        if (!best || sc < best.sc) best = { x, z, sc };
+        cand.push({ x, z, sc });
       }
+      // 04/12: chỗ tốt nhất mà ĐI BỘ TỚI ĐƯỢC từ đường (trước đây có cây nằm trên đồi bị vách bao quanh → không lên được)
+      cand.sort((a, b) => a.sc - b.sc);
+      // đi bộ từ đường tới gốc cây không được vòng quá xa (đường đi ≤ 1,35 × đường chim bay + 20 m)
+      const walk = this.walkMap(Z, L);
+      const good = c => { const w = walk(c.x, c.z); return !!w && w.walk <= w.line * 1.35 + 20; };
+      const best = cand.find(good) || cand[0];
       if (best) this.list.push({ cls: Z.cls, key: Z.key, zone: Z.name, icon: Z.icon, ...look, x: best.x, z: best.z, built: null });
     }
     this.placed = true;
+  },
+  /**
+   * 04/12: bản đồ "đi bộ từ đường bài tới đây mất bao xa" cho 1 khu (lưới 2 m, ô vuông ±150 m quanh tâm khu).
+   *  Loang từ mọi ô nằm trên đường (đường đất được san phẳng, luôn nối với quảng trường).
+   *  Trước đây có cây nằm trên đồi bị vách bao → nhìn thì gần mà phải đi vòng vài trăm mét / không lên được.
+   */
+  walkMap(Z, L) {
+    const st = 2, R = 75, N = R * 2 + 1, cx = Z.x, cz = Z.z;
+    const dist = new Int16Array(N * N).fill(-1), okA = new Int8Array(N * N), org = new Int32Array(N * N);
+    const q = new Int32Array(N * N); let qh = 0, qt = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = cx + (i - R) * st, z = cz + (j - R) * st, n = j * N + i;
+      const ok = groundWalkable(x, z) && !(L.lakeAt && L.lakeAt(x, z) < 1.05);
+      okA[n] = ok ? 1 : 0;
+      if (ok && L.pathDist(x, z) < 2.5) { dist[n] = 0; org[n] = n; q[qt++] = n; }
+    }
+    while (qh < qt) {
+      const n = q[qh++], i = n % N, j = (n / N) | 0, d = dist[n] + 1;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj; if ((!di && !dj) || a < 0 || b < 0 || a >= N || b >= N) continue;
+        const m = b * N + a; if (!okA[m] || dist[m] >= 0) continue;
+        dist[m] = d; org[m] = org[n]; q[qt++] = m;
+      }
+    }
+    /** đi bộ từ đường tới quanh gốc (x,z): { walk: m đi bộ, line: m đường chim bay từ chỗ xuất phát trên đường } | null */
+    return (x, z) => {
+      const i0 = Math.round((x - cx) / st) + R, j0 = Math.round((z - cz) / st) + R; let best = -1;
+      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+        const a = i0 + di, b = j0 + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue;
+        const m = b * N + a; if (dist[m] >= 0 && (best < 0 || dist[m] < dist[best])) best = m;
+      }
+      if (best < 0) return null;
+      const o = org[best];
+      return { walk: dist[best] * st, line: Math.hypot((o % N) - (best % N), ((o / N) | 0) - ((best / N) | 0)) * st };
+    };
   },
   near(x, z, r) { for (const T of this.list) if (Math.hypot(wrap(T.x - x), wrap(T.z - z)) < r) return T; return null; },
   /** thân cây chắn đường */

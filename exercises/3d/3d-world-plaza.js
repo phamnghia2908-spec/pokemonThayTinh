@@ -140,6 +140,44 @@ export function bossPlatform() {
   return g;
 }
 
+// ───────────────────────── Toà nhà thành phố (03/12) ─────────────────────────
+function redCross(hs, B) {          // dấu thập đỏ trên mái Trung tâm Pokémon
+  const m = lam('#ffffff'), r = lam('#e5483b');
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 20), m); disc.rotation.x = Math.PI / 2; disc.position.set(0, 0.5 + B.h + 1.6, B.d / 2 * 0.2 + 1.4);
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.36, 0.34), r), c2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.2, 0.34), r);
+  c1.position.copy(disc.position); c2.position.copy(disc.position); c1.position.z += 0.02; c2.position.z += 0.02;
+  hs.add(disc, c1, c2);
+}
+function dome(hs, B) {              // mái vòm + ăng-ten phòng thí nghiệm
+  const d = new THREE.Mesh(new THREE.SphereGeometry(2.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), lam('#dfe7ef'));
+  d.position.set(B.w * 0.28, 0.5 + B.h + 0.2, -B.d * 0.15); hs.add(d);
+  const an = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), lam('#8a96a6')); an.position.set(-B.w * 0.3, 0.5 + B.h + 2.4, -B.d * 0.2); hs.add(an);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), lam('#e5483b')); ball.position.set(-B.w * 0.3, 0.5 + B.h + 3.6, -B.d * 0.2); hs.add(ball);
+}
+function flag(hs, B) {              // cột cờ trường học
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 5, 6), lam('#9aa3ad')); p.position.set(B.w / 2 + 1.2, 2.5, B.d / 2); hs.add(p);
+  const f = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.05), lam('#ffcb05')); f.position.set(B.w / 2 + 1.9, 4.4, B.d / 2); hs.add(f);
+}
+function siren(hs, B) {             // đèn đỏ – xanh trên đồn cảnh sát
+  for (const [sx, c] of [[-0.5, '#e5483b'], [0.5, '#3f7fff']]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), lam(c, { emissive: c, emissiveIntensity: 0.6 })); l.position.set(sx, 0.5 + B.h + 0.4, B.d / 2 - 0.4); hs.add(l); }
+}
+function awning(hs, B, col = '#ff7aa8') {   // mái hiên sọc cửa tiệm
+  for (let i = 0; i < 6; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(B.w / 6, 0.08, 1.4), lam(i % 2 ? '#ffffff' : col)); st.position.set(-B.w / 2 + B.w / 12 + i * B.w / 6, 0.5 + B.h * 0.72, B.d / 2 + 0.7); st.rotation.x = 0.25; hs.add(st); }
+}
+/** 10 toà: 2 toà mỗi khoảng giữa 2 đường ra khu. key dùng để đặt NPC (3d-npc.js) */
+export const CITY = [
+  { key: 'lab', title: 'Phòng thí nghiệm', sub: 'Giáo sư Pokémon', icon: '🔬', w: 12, d: 9, h: 5, wall: '#f4f6f8', roof: '#6f8fb0', trim: '#8a96a6', extra: dome },
+  { key: 'center', title: 'Trung tâm Pokémon', sub: 'Chữa bệnh cho Pokémon', icon: '🏥', w: 11, d: 8.5, h: 4.8, wall: '#fff4f4', roof: '#e5483b', trim: '#c63a2f', door: '#7fd0ff', extra: redCross },
+  { key: 'police', title: 'Đồn cảnh sát', sub: 'Giữ bình yên thành phố', icon: '🚓', w: 9, d: 7.5, h: 4.4, wall: '#e8eef8', roof: '#2f5aa8', trim: '#22407a', extra: siren },
+  { key: 'school', title: 'Trường Pokémon', sub: 'Học cùng Pokémon', icon: '🏫', w: 12, d: 8.5, h: 5, wall: '#fff3d6', roof: '#e5a12e', trim: '#9a6a32', extra: flag },
+  { key: 'mom', title: 'Nhà của Mẹ', sub: 'Về nhà ăn cơm nhé!', icon: '🏠', w: 8.5, d: 7, h: 4.2, wall: '#fbe8d8', roof: '#c0533e' },
+  { key: 'daycare', title: 'Nhà trẻ Pokémon', sub: 'Trông giữ Pokémon', icon: '🧸', w: 9, d: 7.5, h: 4.2, wall: '#fff0f7', roof: '#ff8fb8', trim: '#c45f88' },
+  { key: 'post', title: 'Bưu điện', sub: 'Thư từ · Bưu phẩm', icon: '📮', w: 8.5, d: 7, h: 4.2, wall: '#fff8e8', roof: '#d94b3b' },
+  { key: 'bakery', title: 'Tiệm bánh', sub: 'Bánh mì · Bánh ngọt', icon: '🥐', w: 8.5, d: 7, h: 4.2, wall: '#fff3e0', roof: '#b8743a', extra: (h, B) => awning(h, B, '#ff9f43') },
+  { key: 'flower', title: 'Tiệm hoa', sub: 'Hoa tươi mỗi ngày', icon: '🌷', w: 8, d: 7, h: 4, wall: '#f4fff0', roof: '#5fb86a', extra: (h, B) => awning(h, B, '#ff7aa8') },
+  { key: 'home2', title: 'Nhà dân', sub: 'Cư dân thành phố', icon: '🏡', w: 8, d: 7, h: 4, wall: '#eef3e2', roof: '#7a8f4a' },
+];
+
 // ───────────────────────── Dựng quảng trường ─────────────────────────
 export function buildPlaza(scene, layout) {
   const root = new THREE.Group();
@@ -184,13 +222,33 @@ export function buildPlaza(scene, layout) {
     put(g, x, z); obstacles.push({ x, z, r: 1.2 });
     spots.push({ x: x - Math.cos(a) * 2.8, z: z - Math.sin(a) * 2.8, r: 2.2, kind: 'rank', label: 'Bảng xếp hạng', sub: 'Xếp hạng cả trường theo huy hiệu, số Pokémon, số bài đã qua.' });
   }
-  // đèn, ghế, bồn cây quanh vòng đá
-  for (let i = 0; i < 20; i++) {
-    const a = i / 20 * Math.PI * 2 + 0.08;
-    const nearRoad = ZONES.some(Z => Math.abs(Math.atan2(Math.sin(a - Z.angle), Math.cos(a - Z.angle))) < 0.16);
+  // 03/12: THÀNH PHỐ — vòng toà nhà quanh phố (mỗi khoảng giữa 2 đường ra khu có 2 toà), mặt tiền nhìn vào trung tâm
+  const homes = {};                              // key → { x, z, a, door:{x,z}, title }
+  const SECT = Math.PI * 2 / ZONES.length, CITY_R = 58;
+  CITY.forEach((B, k) => {
+    const Z = ZONES[Math.floor(k / 2)];
+    const a = Z.angle + (k % 2 ? SECT - 0.42 : 0.42);
+    const x = Math.cos(a) * CITY_R, z = Math.sin(a) * CITY_R;
+    const hs = house({ w: B.w || 9, d: B.d || 7.5, h: B.h || 4.4, wall: B.wall, roof: B.roof, trim: B.trim || '#7a5236', door: B.door || '#5a3a26', title: B.title, sub: B.sub, icon: B.icon });
+    if (B.extra) B.extra(hs, B);
+    put(hs, x, z); windows.push(hs.userData.windows); obstacles.push({ x, z, r: Math.max(B.w || 9, B.d || 7.5) * 0.62 });
+    const dr = CITY_R - (B.d || 7.5) / 2 - 2.2;
+    homes[B.key] = { x, z, a, door: { x: Math.cos(a) * dr, z: Math.sin(a) * dr }, title: B.title };
+  });
+  // đèn đường dọc phố vòng (bán kính 50,5) + đèn ngoài rìa
+  for (let i = 0; i < 30; i++) {
+    const a = i / 30 * Math.PI * 2 + 0.05;
+    const nearRoad = ZONES.some(Z => Math.abs(Math.atan2(Math.sin(a - Z.angle), Math.cos(a - Z.angle))) < 0.12);
     if (nearRoad) continue;
-    const lp = lampPost(); put(lp, Math.cos(a) * (PLAZA.r - 7.5), Math.sin(a) * (PLAZA.r - 7.5), false); lamps.push(lp.userData.bulb);
+    const lp = lampPost(); put(lp, Math.cos(a) * 50.8, Math.sin(a) * 50.8, false); lamps.push(lp.userData.bulb);
   }
+  // hàng cây bồn dọc đường ra khu (2 bên mỗi đường, trong thành phố)
+  ZONES.forEach(Z => {
+    for (const side of [-1, 1]) for (const r of [54, 62]) {
+      const a = Z.angle + side * 5.2 / r;
+      const p = planter(['#5f9a3a', '#7fbf4a'][(r / 8) & 1]); put(p, Math.cos(a) * r, Math.sin(a) * r, false); obstacles.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, r: 1.5 });
+    }
+  });
   for (let i = 0; i < 10; i++) {
     const a = i / 10 * Math.PI * 2 + Math.PI / 10;
     const b = bench(); put(b, Math.cos(a) * 13.5, Math.sin(a) * 13.5);
@@ -208,7 +266,7 @@ export function buildPlaza(scene, layout) {
   });
 
   return {
-    root, spots, obstacles, gates: layout.gates,
+    root, spots, obstacles, gates: layout.gates, homes,
     update(t, px, pz, nearX) {
       root.position.x = nearX(0, px); root.position.z = nearX(0, pz);
       root.position.y = 0;

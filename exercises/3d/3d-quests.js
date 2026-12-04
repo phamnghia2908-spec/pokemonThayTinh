@@ -14,7 +14,14 @@
  */
 const KEY = 't3d_dquest';
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const load = () => { let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* */ } return o && o.d === day() ? o : { d: day(), wins: 0, leads: [], talks: 0, got: {}, chest: false }; };
+const blank = () => ({ d: day(), wins: 0, leads: [], talks: 0, got: {}, chest: false });
+const load = () => {
+  let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* */ }
+  if (!o || typeof o !== 'object' || o.d !== day()) return blank();
+  // dữ liệu cũ / hỏng (bản trước) → bù các ô còn thiếu, tránh bảng trống tối màn hình
+  const b = blank();
+  return { ...b, ...o, wins: +o.wins || 0, talks: +o.talks || 0, leads: Array.isArray(o.leads) ? o.leads : [], got: o.got && typeof o.got === 'object' ? o.got : {}, chest: !!o.chest };
+};
 const add = (k, n) => localStorage.setItem(k, String((parseInt(localStorage.getItem(k), 10) || 0) + n));
 
 const CSS = `
@@ -28,23 +35,24 @@ const CSS = `
 #btn-quest.due { animation: qBlink 1.2s ease-in-out infinite; }
 @keyframes qBlink { 0%, 100% { box-shadow: 0 6px 16px rgba(0,0,0,.3), 0 0 0 0 rgba(255,214,60,.9); } 50% { box-shadow: 0 6px 16px rgba(0,0,0,.3), 0 0 0 10px rgba(255,214,60,0); transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { #btn-quest.due { animation: none; outline: 3px solid #fff; } }
-#qp { position: fixed; inset: 0; z-index: 78; background: rgba(6,12,26,.5); display: none; align-items: flex-end; justify-content: center; }
-#qp.show { display: flex; }
-#qp .qc { width: min(520px, 100%); max-height: 86vh; overflow-y: auto; background: #13253f; color: #fff; border-radius: 22px 22px 0 0; padding: 14px 14px calc(16px + var(--sab, 0px)); }
-@media (orientation: landscape) { #qp { align-items: center; } #qp .qc { border-radius: 22px; max-height: 92vh; } }
-.qh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .qh b { flex: 1; font-size: 18px; font-weight: 900; }
-.qh button { height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(255,255,255,.12); color: #fff; font-weight: 900; }
-.qr { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 14px; background: rgba(255,255,255,.06); margin-top: 6px; }
-.qr.done { background: rgba(61,220,132,.14); }
-.qr .i { font-size: 24px; flex: none; width: 30px; text-align: center; }
-.qr .t { flex: 1; min-width: 0; } .qr .t b { display: block; font-size: 14px; font-weight: 900; } .qr .t small { font-size: 11px; color: #b9c7dc; font-weight: 800; }
-.qr .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); margin-top: 5px; overflow: hidden; } .qr .bar i { display: block; height: 100%; background: #3ddc84; }
-.qr button { flex: none; height: 40px; min-width: 76px; padding: 0 12px; border-radius: 14px; font-weight: 900; font-size: 13px; background: #4f7fd6; color: #fff; }
-.qr button.get { background: #ffcb05; color: #3a2a00; } .qr button:disabled { background: transparent; color: #3ddc84; }
-.qchest { margin-top: 10px; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, #3a2a00, #6b4a00); display: flex; align-items: center; gap: 10px; }
-.qchest .i { font-size: 34px; } .qchest .t { flex: 1; font-weight: 900; } .qchest small { display: block; color: #ffe7a3; font-weight: 800; font-size: 12px; }
-.qchest button { height: 44px; padding: 0 16px; border-radius: 14px; background: #ffcb05; color: #3a2a00; font-weight: 900; }
-.qchest button:disabled { background: rgba(255,255,255,.15); color: #e6d6a8; }
+#t3d-qp { position: fixed; inset: 0; z-index: 78; background: rgba(6,12,26,.5); display: none; align-items: flex-end; justify-content: center; }
+#t3d-qp.show { display: flex; }
+#t3d-qp.force > .tq-c { position: fixed !important; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%) !important; display: block !important; visibility: visible !important; opacity: 1 !important; width: min(520px, 94vw) !important; max-height: 90vh !important; z-index: 79 !important; margin: 0 !important; }
+#t3d-qp .tq-c { width: min(520px, 100%); max-height: 86vh; overflow-y: auto; background: #13253f; color: #fff; border-radius: 22px 22px 0 0; padding: 14px 14px calc(16px + var(--sab, 0px)); }
+@media (orientation: landscape) { #t3d-qp { align-items: center; } #t3d-qp .tq-c { border-radius: 22px; max-height: 92vh; } }
+#t3d-qp .tq-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } #t3d-qp .tq-h b { flex: 1; font-size: 18px; font-weight: 900; }
+#t3d-qp .tq-h button { height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(255,255,255,.12); color: #fff; font-weight: 900; }
+#t3d-qp .tq-r { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 14px; background: rgba(255,255,255,.06); margin-top: 6px; }
+#t3d-qp .tq-r.done { background: rgba(61,220,132,.14); }
+#t3d-qp .tq-r .i { font-size: 24px; flex: none; width: 30px; text-align: center; }
+#t3d-qp .tq-r .t { flex: 1; min-width: 0; } #t3d-qp .tq-r .t b { display: block; font-size: 14px; font-weight: 900; } #t3d-qp .tq-r .t small { font-size: 11px; color: #b9c7dc; font-weight: 800; }
+#t3d-qp .tq-r .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); margin-top: 5px; overflow: hidden; } #t3d-qp .tq-r .bar i { display: block; height: 100%; background: #3ddc84; }
+#t3d-qp .tq-r button { flex: none; height: 40px; min-width: 76px; padding: 0 12px; border-radius: 14px; font-weight: 900; font-size: 13px; background: #4f7fd6; color: #fff; }
+#t3d-qp .tq-r button.get { background: #ffcb05; color: #3a2a00; } #t3d-qp .tq-r button:disabled { background: transparent; color: #3ddc84; }
+#t3d-qp .tq-chest { margin-top: 10px; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, #3a2a00, #6b4a00); display: flex; align-items: center; gap: 10px; }
+#t3d-qp .tq-chest .i { font-size: 34px; } #t3d-qp .tq-chest .t { flex: 1; font-weight: 900; } #t3d-qp .tq-chest small { display: block; color: #ffe7a3; font-weight: 800; font-size: 12px; }
+#t3d-qp .tq-chest button { height: 44px; padding: 0 16px; border-radius: 14px; background: #ffcb05; color: #3a2a00; font-weight: 900; }
+#t3d-qp .tq-chest button:disabled { background: rgba(255,255,255,.15); color: #e6d6a8; }
 `;
 
 export const Quests = {
@@ -57,7 +65,7 @@ export const Quests = {
     b.innerHTML = '<span class="ic">📋</span><span class="lbl">Nhiệm vụ</span><span class="n"></span>';
     b.onclick = () => this.open();
     document.body.appendChild(b); this.btn = b;
-    const p = document.createElement('div'); p.id = 'qp'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Nhiệm vụ hôm nay');
+    const p = document.createElement('div'); p.id = 't3d-qp'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Nhiệm vụ hôm nay');
     p.addEventListener('click', e => { if (e.target === p) this.close(); });
     document.body.appendChild(p); this.panel = p;
     setInterval(() => this.badge(), 2500); setTimeout(() => this.badge(), 1500);
@@ -88,23 +96,46 @@ export const Quests = {
     const n = this.btn.querySelector('.n');
     n.textContent = cl + (chest ? 1 : 0) || left; n.classList.toggle('on', !!(left || cl || chest));
     this.btn.classList.toggle('due', !!(cl || chest || left));
-    if (this.panel.classList.contains('show')) this.render();
+    if (this.panel.classList.contains('show')) { try { this.render(); } catch (e) { /* open() hiện lỗi */ } }
   },
-  open() { this.panel.classList.add('show'); this.render(); },
+  open() {
+    this.panel.classList.add('show'); this.check();
+    try { this.render(); }
+    catch (e) {                                        // không bao giờ để màn hình tối trống
+      console.error('[Nhiệm vụ]', e);
+      this.panel.innerHTML = `<div class="tq-c"><div class="tq-h"><b>📋 Nhiệm vụ hôm nay</b><button data-x>Đóng</button></div>
+        <div class="tq-r"><span class="i">⚠️</span><div class="t"><b>Bảng nhiệm vụ bị lỗi dữ liệu</b><small>${String(e && e.message || e).replace(/[<>&]/g, '')}</small></div><button data-fix>Sửa</button></div></div>`;
+      this.panel.querySelector('[data-x]').onclick = () => this.close();
+      this.panel.querySelector('[data-fix]').onclick = () => { localStorage.removeItem(KEY); this.st = load(); this.open(); };
+    }
+  },
+  /** 04/12: bảng mở mà khung không thấy (bị CSS khác đè / lệch khỏi màn hình) → ép khung ra giữa màn hình + ghi lỗi */
+  check() {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!this.panel.classList.contains('show')) return;
+      const c = this.panel.firstElementChild, W = innerWidth, H = innerHeight;
+      const r = c && c.getBoundingClientRect(), cs = c && getComputedStyle(c);
+      const ok = c && r.width > 80 && r.height > 80 && r.right > 40 && r.left < W - 40 && r.bottom > 40 && r.top < H - 40 && cs.visibility !== 'hidden' && +cs.opacity > 0.2 && cs.display !== 'none';
+      if (ok) return;
+      console.error('[Nhiệm vụ] khung không hiện', c ? `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}×${Math.round(r.height)} ${cs.display}/${cs.visibility}/${cs.opacity}` : 'không có khung', `màn ${W}×${H}`, this.panel.innerHTML.length);
+      if (c) this.panel.classList.add('force');
+      else { this.panel.classList.remove('show'); this.ctx?.toast?.('⚠️ Bảng nhiệm vụ không mở được — mở 🧪 → 🐞 Xem lỗi để gửi'); }
+    }));
+  },
   close() { this.panel.classList.remove('show'); },
   render() {
     const s = this.fresh(), L = this.list(), all = this.allDone();
-    this.panel.innerHTML = `<div class="qc"><div class="qh"><b>📋 Nhiệm vụ hôm nay</b><button data-x>Đóng</button></div>
+    this.panel.innerHTML = `<div class="tq-c"><div class="tq-h"><b>📋 Nhiệm vụ hôm nay</b><button data-x>Đóng</button></div>
       ${L.map(q => {
         const ok = q.have >= q.need, reward = q.kn || q.dv, got = s.got[q.id];
         const btn = ok ? (reward && !got ? `<button class="get" data-get="${q.id}">Nhận</button>` : '<button disabled>✓ Xong</button>')
           : q.go ? `<button data-go="${q.id}">Đi ngay</button>` : `<button disabled style="color:#b9c7dc">${q.have}/${q.need}</button>`;
-        return `<div class="qr ${ok ? 'done' : ''}"><span class="i">${q.i}</span><div class="t"><b>${q.t}</b><small>${q.sub}</small>
+        return `<div class="tq-r ${ok ? 'done' : ''}"><span class="i">${q.i}</span><div class="t"><b>${q.t}</b><small>${q.sub}</small>
           <div class="bar"><i style="width:${Math.round(q.have / q.need * 100)}%"></i></div></div>${btn}</div>`;
       }).join('')}
-      <div class="qchest"><span class="i">${s.chest ? '📭' : '🎁'}</span><div class="t">Rương hằng ngày<small>Xong cả 6 nhiệm vụ: +1 Đá Tiến Hoá +30 DV</small></div>
+      <div class="tq-chest"><span class="i">${s.chest ? '📭' : '🎁'}</span><div class="t">Rương hằng ngày<small>Xong cả 6 nhiệm vụ: +1 Đá Tiến Hoá +30 DV</small></div>
         <button data-chest ${!all || s.chest ? 'disabled' : ''}>${s.chest ? 'Đã mở' : 'Mở rương'}</button></div></div>`;
-    try { this.ctx.storyCard?.(this.panel.querySelector('.qc')); } catch (e) { console.error(e); }   // thẻ 📖 Cốt truyện (3d-story.js)
+    try { this.ctx.storyCard?.(this.panel.querySelector('.tq-c')); } catch (e) { console.error(e); }   // thẻ 📖 Cốt truyện (3d-story.js)
     this.panel.querySelector('[data-x]').onclick = () => this.close();
     this.panel.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const q = L.find(x => x.id === b.dataset.go); this.close(); q && q.go && q.go(); });
     this.panel.querySelectorAll('[data-get]').forEach(b => b.onclick = () => {

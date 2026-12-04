@@ -117,6 +117,10 @@ export function buildLayout(classNodes) {
   const ring = [];
   for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2; ring.push(new THREE.Vector3(Math.cos(a) * (PLAZA.r - 4), 0, Math.sin(a) * (PLAZA.r - 4))); }
   addLine(ring, 'plaza', 3);
+  // 03/12: phố vòng trong thành phố (trước cửa các toà nhà)
+  const street = [];
+  for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2; street.push(new THREE.Vector3(Math.cos(a) * 47, 0, Math.sin(a) * 47)); }
+  addLine(street, 'plaza', 4);
 
   // 4) cổng điện: 5 cổng ở vùng hoang dã giữa các khu + 1 cổng giữa quảng trường
   const gates = ZONES.map((Z, i) => {
