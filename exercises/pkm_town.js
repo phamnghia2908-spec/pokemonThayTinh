@@ -2,6 +2,7 @@
  * ============================================================
  * PKM TOWN — logic của pkm.html (giao diện nằm hết trong pkm_town.css)
  * ============================================================
+ * - 11/12: BỎ nhân vật đi lại (NO_HERO = true): chỉ bấm thẳng vào toà nhà để mở. Muốn bật lại thì đặt NO_HERO = false.
  * - Nhân vật của mình = Pokémon trong kho (cùng khóa 'pkm_world_avatar' với Đấu Online).
  * - Đi bằng phím mũi tên/WASD hoặc chạm vào mặt đất.
  * - Chạm trực tiếp vào tòa nhà, HOẶC đi Pokémon tới cửa tòa nhà -> mở.
@@ -21,6 +22,8 @@
   const fadeEl = $('#fade'), ava = $('#ava'), avaImg = $('#ava-img');
   const spriteUrl = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const NO_HERO = true;   // 11/12: không cần con nhân vật di chuyển nữa
+  if (NO_HERO) me.style.display = 'none';
 
   /* ===================== HỒ SƠ (EXP, danh vọng, tên) ===================== */
   function refreshProfile() {
@@ -200,7 +203,7 @@
   /* ===================== ĐIỀU KHIỂN ===================== */
   const keys = {};
   addEventListener('keydown', e => {
-    if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return;
+    if (NO_HERO || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return;
     keys[e.key.toLowerCase()] = 1;
     if (e.key.startsWith('Arrow')) e.preventDefault();
   });
@@ -209,6 +212,7 @@
     if (busy || isDlg()) return;
     const el = e.target.closest('[data-act]');
     if (el) return trigger(el.dataset.act);          // chạm thẳng vào tòa nhà -> mở ngay
+    if (NO_HERO) return;
     const r = stage.getBoundingClientRect(), B = bounds();
     P.target = { x: clamp((e.clientX - r.left) / unit, B.x0, B.x1), y: clamp((e.clientY - r.top) / unit, B.y0, B.y1) };
   });
@@ -216,6 +220,7 @@
   /* ===================== VÒNG LẶP ===================== */
   let last = performance.now(), stuck = 0;
   function update(dt) {
+    if (NO_HERO) return;
     let vx = 0, vy = 0;
     if (!busy && !isDlg()) {
       const dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
@@ -246,6 +251,7 @@
   }
 
   function followScroll(snap) { // trên điện thoại khung cảnh cao hơn màn hình -> cuộn theo Pokémon
+    if (NO_HERO) return;
     if (view.scrollHeight <= view.clientHeight + 2) return;
     const sr = stage.getBoundingClientRect(), vr = view.getBoundingClientRect();
     const want = (sr.top + P.y * unit - vr.top) - view.clientHeight * 0.55;

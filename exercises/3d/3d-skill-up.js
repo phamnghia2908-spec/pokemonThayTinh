@@ -20,8 +20,10 @@ const J = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } c
 const num = k => parseInt(localStorage.getItem(k) || '0', 10) || 0;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isTypeSkill = id => /_(light|medium|heavy|mega)$/.test(id || '');
+/** 10/12: chiêu cây tr_<hệ>_<ô>_<hạng> dùng chung cấp với chiêu hạng đó của hệ (vd tr_fire_ball_light → fire_light) */
+const upId = id => { const m = /^tr_([a-z]+)_[a-z]+_(light|medium|heavy|mega)$/.exec(id || ''); return m ? `${m[1]}_${m[2]}` : id; };
 
-export const skillLv = id => isTypeSkill(id) ? Math.max(1, Math.min(MAX_LV, J(KEY, {})[id] || 1)) : 1;
+export const skillLv = id => isTypeSkill(id) ? Math.max(1, Math.min(MAX_LV, J(KEY, {})[upId(id)] || 1)) : 1;
 /** 03/12: cấp chiêu tối đa con Pokémon dùng được = 1 + cấp Pokémon ÷ 10 (Lv.15 → cấp 2 · Lv.90+ → cấp 10) */
 export const skillCapFor = pkLv => Math.max(1, Math.min(MAX_LV, 1 + Math.floor((pkLv || 1) / 10)));
 /** cấp chiêu thật sự dùng trong trận (pkLv = cấp con đang đánh; không truyền = không giới hạn) */

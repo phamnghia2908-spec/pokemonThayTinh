@@ -9,6 +9,8 @@
  */
 import { THREE, Core, setFocusRect, isPortrait } from './3d-core.js';
 import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills } from './3d-skill.js';
+import { battleLife } from './3d-battle-life.js';   // 11/12: hoạt động lúc chờ
+import { playerSkills, typeSkills, prepareTypes } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 import { Sfx } from './3d-sound.js';
 import { pokeInfo } from './3d-data.js';
 import { catchCheck, spendDV, addCaught, throwBall, fleeChance, MAX_THROWS } from './3d-capture.js';
@@ -49,11 +51,13 @@ export class QuickFight {
     this.mePower = cpPower(calcCP(me.baseStats, me.lv || 1)) * 0.9;
     const st = info.stats || {};
     this.enPower = cpPower(calcCP({ hp: st.hp || 50, atk: st.attack || 50, def: st.defense || 50, sAtk: st['special-attack'] || 50 }, 3)) * 0.8;
-    const mine = await loadTypeSkills(this.meType), theirs = await loadTypeSkills(this.enemyType);
+    // 10/12: mình = chiêu cây đã chọn (chưa chọn → chiêu chung); quái = chiêu Nhẹ ngẫu nhiên trong cây hệ nó
+    const mine = await playerSkills(me).catch(() => []), theirs = (await typeSkills(this.enemyType).catch(() => [])).filter(k => k.tier === 'light');
+    prepareTypes([this.meType, this.enemyType]).catch(() => {});
     this.mySkill = (mine.find(k => k.tier === 'light') || {}).id || 'tackle';
     // đánh nhanh: mỗi câu đúng ra 1 chiêu BẤT KỲ trong cả chuỗi (nhẹ/vừa/nặng/mega + chiêu chung), không giới hạn
     this.chain = [...mine.map(k => k.id), ...SKILL_LIST.map(k => k.id)];
-    this.enSkill = (theirs.find(k => k.tier === 'light') || {}).id || 'tackle';
+    this.enSkill = (theirs[Math.floor(Math.random() * theirs.length)] || {}).id || 'tackle';
     this.hits = Math.max(1, w.hits || 1);
     this.hp = this.hits;          // mỗi lượt đúng = 1 vạch máu
 
@@ -77,10 +81,12 @@ export class QuickFight {
     });
     L.body.position.y = 0;
     this._offTick = Core.onTick(() => {
+      if (this.ended && this.life) { this.life.stop(); this.life = null; }   // 11/12: hết trận (bắt Pokémon…) → thôi nghịch
       if (this.ended && this.cap.state !== 'throwing') return;
-      L.faceToward(w.p.group.position.x, w.p.group.position.z);
-      w.p.faceToward(L.group.position.x, L.group.position.z);
+      if (!L._moveLock) L.faceToward(w.p.group.position.x, w.p.group.position.z);   // 11/12: đang nghịch tự quay mặt → để yên
+      if (!w.p._moveLock) w.p.faceToward(L.group.position.x, L.group.position.z);
     });
+    try { this.life = battleLife(); this.life.add(L, w.p, this.meType, this.enemyType); } catch (e) { console.warn('[battle-life]', e); }   // 11/12: hoạt động lúc chờ
     this.wildHome = w.p.group.position.clone();
     w.tag && (w.tag.visible = false);
     w.ring && (w.ring.visible = false);
@@ -269,6 +275,7 @@ export class QuickFight {
     window.removeEventListener('t3d-resize', this._onResize);
     setFocusRect(null);
     this._offTick && this._offTick();
+    if (this.life) this.life.stop(); this.life = null;   // 11/12
     const w = this.wild;
     w.p.setOpacity(1); w.p.body.position.set(0, 0, 0); w.p.body.scale.setScalar(1);
     if (this.wildHome) w.p.group.position.copy(this.wildHome);

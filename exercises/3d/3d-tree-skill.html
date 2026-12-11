@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Công thức chiêu — 15 chiêu hệ Lửa</title>
+<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#c { position: fixed; inset: 0; display: block; touch-action: none; }
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.fx-pop { position: absolute; left: 0; top: 0; font-weight: 900; white-space: nowrap; will-change: transform;
+  font-size: 34px; color: #ffe066; -webkit-text-stroke: 2px #6b2400; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.4); }
+.fx-hurt { color: #ffffff; -webkit-text-stroke: 2px #a3141b; }
+.fx-miss { color: #e6edf5; font-size: 28px; -webkit-text-stroke: 2px #34465e; }
+#lightning-flash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(230,240,255,.85); opacity: 0; }
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: calc(8px + env(safe-area-inset-top)) 12px 14px;
+  display: flex; align-items: flex-start; gap: 8px; background: linear-gradient(#0d1626ee, #0d162600); }
+#top h1 { margin: 0; font-size: 16px; font-weight: 900; flex: 1; line-height: 1.25; min-width: 0; }
+#top h1 small { display: block; font-size: 12.5px; font-weight: 700; color: #ffe2a8; margin-top: 3px; }
+.tbtn { border: 0; border-radius: 10px; padding: 8px 11px; font: 800 13px system-ui; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; white-space: nowrap; }
+.tbtn.on { background: #ffcb05; color: #1a1a1a; }
+#panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  background: rgba(10,16,30,.92); border-top: 2px solid #ffcb05; max-height: 52vh; overflow-y: auto; }
+#row1 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 5px; }
+#row1 .lab { font: 800 12px system-ui; color: #9fb3d1; margin-right: 2px; }
+.kb { border: 2px solid transparent; border-radius: 9px; padding: 5px 8px; font: 800 12px system-ui; color: #fff; background: #26344d; cursor: pointer; }
+.kb small { font-weight: 700; opacity: .75; }
+.kb.on { border-color: #ffcb05; background: #3b4b68; }
+select { font: 700 12px system-ui; border-radius: 8px; padding: 5px; background: #26344d; color: #fff; border: 0; }
+.sl { display:inline-flex; gap:4px; align-items:center; margin:2px 8px 2px 0; font: 800 12px system-ui; color:#9fb3d1; }
+#info { font: 700 13px system-ui; color: #ffe2a8; margin: 4px 0; line-height:1.35; }
+.grp { display: grid; grid-template-columns: 92px repeat(8, 1fr); gap: 5px; margin: 3px 0; }
+.grp .lab { font: 800 12px system-ui; display: flex; align-items: center; line-height: 1.15; }
+.m { border: 2px solid transparent; border-radius: 9px; padding: 6px 3px; font: 800 12px system-ui; color: #fff; cursor: pointer; line-height: 1.12; }
+.m small { display: block; font-size: 10px; opacity: .7; font-weight: 700; }
+.g-atk .m { background: linear-gradient(#b8380e, #6a1404); } .g-atk .lab { color: #ffb070; }
+.g-cast .m { background: linear-gradient(#2a64b8, #12305e); } .g-cast .lab { color: #8cc4ff; }
+.g-def .m { background: linear-gradient(#2a8a4a, #12482a); } .g-def .lab { color: #8fe0a6; }
+.g-hit .m { background: linear-gradient(#7a3ab0, #3c1660); } .g-hit .lab { color: #d6a8ff; }
+.m.cur { border-color: #ffd04a; }
+.trow { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin:3px 0; }
+.trow .lab { font: 800 12px system-ui; color:#ffb070; width: 74px; }
+.sk { border: 2px solid transparent; border-radius: 9px; padding: 5px 8px; font: 800 12px system-ui; color: #fff; cursor: pointer; background: linear-gradient(#b8380e, #6a1404); }
+.sk small { font-weight:700; opacity:.75; } .sk.ranged { background: linear-gradient(#c25a10, #7a2c04); } .sk.mega { background: linear-gradient(#d8a010, #8a4a04); }
+.sk.on { border-color: #ffe14d; box-shadow: 0 0 0 2px #ffe14d55; } .sk.pk { outline: 2px dashed #8fe0a6; }
+@media (max-width: 760px) { .sl { display:inline-flex; gap:4px; align-items:center; margin:2px 8px 2px 0; font: 800 12px system-ui; color:#9fb3d1; }
+#info { font: 700 13px system-ui; color: #ffe2a8; margin: 4px 0; line-height:1.35; }
+.grp { grid-template-columns: repeat(4, 1fr); } .grp .lab { grid-column: 1 / -1; } }
+#err { position: fixed; left: 8px; right: 8px; top: 70px; z-index: 99; background: #a3141b; color: #fff; padding: 10px; border-radius: 10px; font: 600 12px monospace; display: none; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx-layer"></div>
+<div id="lightning-flash"></div>
+<div id="err"></div>
+<div id="top">
+  <h1><span id="ttl">Cây chiêu các hệ — mỗi lần ra một khác</span><small id="desc">Chọn chiêu rồi bấm "Ra chiêu" nhiều lần: lõi giữ nguyên, các ô ngẫu nhiên đổi. Mỗi chiêu 4 thời kỳ: gồng → bay/lao → khựng rồi nổ → hậu chấn. Vừa/Nặng mở màn bằng chiêu đã chọn hàng dưới; Mega HỢP THỂ 3 chiêu đã chọn.</small></h1>
+  <button class="tbtn on" id="b-go">🔥 Ra chiêu</button>
+  <button class="tbtn" id="b-loop">Lặp liên tục</button>
+  <button class="tbtn" id="b-all" title="Tự chạy lần lượt: Nhẹ → Vừa × 8 vật → Nặng × vật × tầm → Mega; bắt đầu từ chiêu đang chọn">▶ Tự chạy từ chiêu đang chọn</button>
+  <span id="autoctl" style="display:none">
+    <button class="tbtn" id="b-prev" title="Lùi 1 chiêu">⏮</button>
+    <button class="tbtn" id="b-pause">⏸ Tạm dừng</button>
+    <button class="tbtn" id="b-next" title="Tới 1 chiêu">⏭</button>
+    <button class="tbtn" id="b-stop">⏹ Dừng</button>
+  </span>
+</div>
+<div id="panel">
+  <div id="row1"><span class="lab">Con ra chiêu:</span><span id="kinds"></span>
+    <button class="kb" id="b-miss">Trượt</button><button class="kb" id="b-crit">Chí mạng</button>
+    <span class="sl">Nhịp chung<select id="b-speed"><option value="0.8">nhanh ×0.8</option><option value="1" selected>chuẩn ×1</option><option value="1.2">chậm ×1.2</option><option value="1.5">rất chậm ×1.5</option></select></span></div>
+  <div id="types" style="margin-bottom:4px"></div>
+  <div id="tree"></div>
+  <div id="chain" style="margin:4px 0"></div>
+  <div id="pins"></div>
+  <div id="perf" style="font:700 12px system-ui;color:#8fe0a6"></div>
+  <div id="info">—</div>
+  <div id="core" style="font:600 12px system-ui;color:#9fb3d1"></div>
+</div>
+<script>
+window.addEventListener('error', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (e.message || e) + '\n'; });
+window.addEventListener('unhandledrejection', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += String(e.reason && (e.reason.stack || e.reason)) + '\n'; });
+</script>
+<script type="module">
+import { THREE, Core, initCore, worldToScreen, setFocusRect } from './3d-core.js';
+import { PkmSprite, updateSprites } from './3d-sprites.js';
+import { initFX, popText } from './3d-skill.js';
+import { KIND_VN, moveKind, resetUnit } from './3d-tree-moves.js';
+import { loadSet } from './3d-tree-status.js';
+import { rollRecipe, castSkill, describe, QUALITY, preloadSkills } from './3d-tree-skill.js';
+import { loadTree, TYPE_VN, READY_TYPES } from './3d-tree-recipes.js';
+import { SHAPE_VN } from './3d-tree-skill-shapes.js';
+import { roleOf, formOf, deliveryOf, FUSION_VN } from './3d-tree-mega.js';
+import { TIMING } from './3d-tree-timing.js';
+import { motifOf, shapeTagOf, formOf as formTagOf, MOTIF_VN, SHAPE_TAG_VN, FORM_VN } from './3d-tree-spice.js';
+import { Sfx } from './3d-sound.js';
+
+const $ = id => document.getElementById(id);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const KINDS = [['biped', 4, 'Charmander'], ['quad', 58, 'Growlithe'], ['serpent', 23, 'Ekans'], ['wing', 6, 'Charizard'], ['round', 100, 'Voltorb'], ['fish', 129, 'Magikarp']];
+// 10/12: mở từ bảng Cây chiêu trong game (▶ Xem thử): ?t=hệ &s=chiêu &a=id Pokémon &pl/pm/ph=chiêu đã chọn &auto=1
+const Q0 = new URLSearchParams(location.search);
+if (+Q0.get('a') > 0) KINDS.unshift(['me', +Q0.get('a'), 'Pokémon của bạn']);
+const TARGET = 1;
+initCore($('c'));
+initFX(Core.scene, $('fx-layer'));
+const scene = Core.scene;
+scene.background = new THREE.Color('#9fd3ff');
+scene.fog = new THREE.Fog('#9fd3ff', 30, 70);
+scene.add(new THREE.HemisphereLight('#ffffff', '#806040', 0.35));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#7cbf5a' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const arena = new THREE.Mesh(new THREE.RingGeometry(6.2, 6.8, 48), new THREE.MeshLambertMaterial({ color: '#e8dcc0' }));
+arena.rotation.x = -Math.PI / 2; arena.position.y = 0.01; scene.add(arena);
+const pad = new THREE.Mesh(new THREE.CircleGeometry(6.2, 48), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.005; scene.add(pad);
+for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = 12 + Math.random() * 6;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3 + Math.random() * 1.5, 7), new THREE.MeshLambertMaterial({ color: '#3f8f3a', flatShading: true }));
+  t.position.set(Math.cos(a) * r, 1.6, Math.sin(a) * r); scene.add(t); }
+const HOME_L = V(-2.3, 0, 0.25), HOME_R = V(2.3, 0, -0.25);
+const cache = new Map();
+function makeSprite(id) {
+  if (!cache.has(id)) cache.set(id, (async () => { const s = new PkmSprite(id); await s.load(0); await Promise.race([s.ensureBack(0), new Promise(r => setTimeout(r, 4000))]);
+    if (s.height > 0) { s.baseScale = THREE.MathUtils.clamp(1.1 / s.height, 0.45, 2.2); s.applyAtlas(); } return s; })());
+  return cache.get(id);
+}
+let A = null, T = null, busy = false, loop = false, miss = false, crit = false, kindI = 0, last = null;
+const pin = {};
+T = await makeSprite(TARGET); T.group.position.copy(HOME_R); scene.add(T.group);
+async function setKind(i) { kindI = i; const s = await makeSprite(KINDS[i][1]); if (A && A !== s) scene.remove(A.group); A = s; resetUnit(A); A.group.position.copy(HOME_L); scene.add(A.group);
+  document.querySelectorAll('#kinds .kb').forEach((b, j) => b.classList.toggle('on', j === i)); }
+function layout() {
+  const C = Core.CAM, portrait = Core.H >= Core.W, pr = $('panel').getBoundingClientRect(), top = 56;
+  const rect = { x: 0, y: top, w: Core.W, h: Math.max(140, pr.top - top) }; setFocusRect(rect);
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2));
+  C.yawGoal = 0; C.pitchGoal = THREE.MathUtils.degToRad(12); C.lookYGoal = 1.0; C.focus.set(0, 0, 0);
+  const needH = portrait ? 4.2 : 4.0, needW = 8.4;
+  C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 5.5, 28); C.followK = 6;
+}
+Core.CAM.target.set(0, 0, 0); Core.CAM.focus.set(0, 0, 0);
+Core.onTick(dt => {
+  updateSprites(dt, Core.CAM.target, 80);
+  if (!A || !T) return;
+  const sp = worldToScreen(A.worldCenter(V())), ss = worldToScreen(T.worldCenter(V()));
+  if (Math.abs(ss.x - sp.x) < 14) return;
+  if (!A._moveLock) A.setView('front', ss.x > sp.x); if (!T._moveLock) T.setView('front', sp.x > ss.x);
+});
+$('kinds').innerHTML = KINDS.map(([k, id, nm], i) => `<button class="kb" data-i="${i}">${KIND_VN[k] || "⭐"} <small>${nm}</small></button>`).join(' ');
+document.querySelectorAll('#kinds .kb').forEach(b => b.onclick = () => { if (!busy) setKind(+b.dataset.i); });
+$('b-miss').onclick = () => { miss = !miss; $('b-miss').classList.toggle('on', miss); };
+$('b-crit').onclick = () => { crit = !crit; $('b-crit').classList.toggle('on', crit); };
+$('b-speed').onchange = () => { TIMING.speed = +$('b-speed').value || 1; };
+if (new URLSearchParams(location.search).get('sp')) { TIMING.speed = +new URLSearchParams(location.search).get('sp') || 1; }
+const ROWS = [['light', 'Nhẹ'], ['medium', 'Vừa'], ['heavy', 'Nặng'], ['mega', 'Mega']];
+let TYPE = new URLSearchParams(location.search).get('t') || 'fire';
+let TREE = await loadTree(TYPE), FIRE_TREE = TREE.tree, FIRE_RECIPES = TREE.recipes;   // (tên biến cũ: cây của hệ đang chọn)
+let R = FIRE_TREE.light[4];
+const picked = { light: FIRE_TREE.light[0], medium: FIRE_TREE.medium[0], heavy: FIRE_TREE.heavy[0] };
+async function setType(t) { TYPE = t; TREE = await loadTree(t); FIRE_TREE = TREE.tree; FIRE_RECIPES = TREE.recipes; R = FIRE_TREE.light[4];
+  Object.assign(picked, { light: FIRE_TREE.light[0], medium: FIRE_TREE.medium[0], heavy: FIRE_TREE.heavy[0] }); for (const k in pin) delete pin[k]; await loadSet(t); await preloadSkills(t); drawTypes(); drawTree(); drawPins(); }
+function drawTypes() { $('types').innerHTML = '<span class="lab">Hệ:</span> ' + READY_TYPES().map(t => `<button class="kb ${t === TYPE ? 'on' : ''}" data-t="${t}">${TYPE_VN[t]}</button>`).join(' ');
+  document.querySelectorAll('#types .kb').forEach(b => b.onclick = () => { if (!busy) setType(b.dataset.t); }); }   // chiêu "đã chọn" ở mỗi hàng (để kế thừa)
+const SIDE = { melee: 'cận', ranged: 'xa', mega: 'Mega' };
+function drawTree() {
+  $('tree').innerHTML = ROWS.map(([k, vn]) => `<div class="trow"><span class="lab">${vn}</span>${FIRE_TREE[k].map(x =>
+    `<button class="sk ${x.side} ${x === R ? 'on' : ''} ${picked[k] === x ? 'pk' : ''}" data-k="${x.key}">${x.vn} <small>${SIDE[x.side]} · ${SHAPE_VN[x.shapeKey]}</small></button>`).join('')}</div>`).join('');
+  document.querySelectorAll('#tree .sk').forEach(b => b.onclick = () => { if (typeof AUTO !== 'undefined' && AUTO.on) { autoJump(FIRE_RECIPES[b.dataset.k]); return; } if (busy) return; R = FIRE_RECIPES[b.dataset.k]; const row = ROWS[R.tier - 1][0]; if (picked[row] !== undefined) picked[row] = R; for (const k in pin) delete pin[k]; drawTree(); drawPins(); });
+  const ch = chainOf(R);
+  const spiceTxt = () => { const L = picked.light, M = picked.medium, H = picked.heavy, t = R.tier;
+    return [t > 1 && `Nhẹ <b>${L.vn}</b> → hoạ tiết: ${MOTIF_VN[motifOf(L)]}`, t > 2 && `Vừa <b>${M.vn}</b> → hình dáng: ${SHAPE_TAG_VN[shapeTagOf(M)]}`, t > 3 && `Nặng <b>${H.vn}</b> → hình thức: ${FORM_VN[formTagOf(H)]}`].filter(Boolean).join(' · '); };
+  if (ch.length && (R.ownSpice || R.ownMega)) { $('chain').innerHTML = `<span class="sl" style="color:#8fe0a6">GIA VỊ KẾ THỪA (30%, không mở màn): ${spiceTxt()} → <b style="color:#ffe14d">${R.vn}</b> · viền đứt = chiêu "đã chọn" (bấm chiêu hàng dưới để đổi)</span>`; return; }
+  $('chain').innerHTML = !ch.length ? '' : R.tier === 4
+    ? `<span class="sl" style="color:#8fe0a6">MEGA HỢP THỂ (cùng lúc, nổ chung): Nhẹ <b>${picked.light.vn}</b> → vai: ${FUSION_VN.role[roleOf(picked.light)]} · Vừa <b>${picked.medium.vn}</b> → hình: ${FUSION_VN.form[formOf(picked.medium)]} · Nặng <b>${picked.heavy.vn}</b> → ${FUSION_VN.delivery[deliveryOf(picked.heavy)]} · viền đứt = chiêu "đã chọn" (bấm chiêu hàng dưới để đổi)</span>`
+    : `<span class="sl" style="color:#8fe0a6">Kế thừa (mở màn): ${ch.map(x => x.vn).join(' → ')} → <b style="color:#ffe14d">${R.vn}</b> · viền đứt = chiêu "đã chọn" ở hàng đó (bấm chiêu hàng dưới để đổi)</span>`;
+}
+function chainOf(X) { return X.tier === 2 ? [picked.light] : X.tier === 3 ? [picked.light, picked.medium] : X.tier === 4 ? [picked.light, picked.medium, picked.heavy] : []; }
+function drawPins() {
+  $('core').textContent = 'LÕI CỐ ĐỊNH: ' + R.core;
+  $('pins').innerHTML = Object.entries(R.slots).filter(([, s]) => s.type === 'pick').map(([k, s]) =>
+    `<span class="sl">${s.vn}<select data-k="${k}"><option value="">ngẫu nhiên</option>${(s.byKind ? [...new Set([...s.list, ...Object.values(s.byKind).flat()].map(x => x[0]))] : s.list.map(x => x[0])).map(v => `<option value="${v}">${s.names?.[v] ?? v}</option>`).join('')}</select></span>`).join('') +
+    (R.rare && R.rare.length ? `<span class="sl">Hiếm<select data-k="rare"><option value="">ngẫu nhiên (${Math.round((R.rareChance || 0) * 100)}%)</option><option value="none">không</option>${R.rare.map(([v]) => `<option value="${v}">${R.rareNames[v]}</option>`).join('')}</select></span>` : '');
+  document.querySelectorAll('#pins select').forEach(s => s.onchange = () => { const v = s.value; if (s.dataset.k === 'rare') pin.rare = v === '' ? undefined : (v === 'none' ? '' : v); else pin[s.dataset.k] = v; });
+}
+drawTypes(); drawTree(); drawPins();
+setInterval(() => { $('perf').textContent = `Độ nặng: ${QUALITY.fps.toFixed(0)} hình/giây · mức hạt ×${QUALITY.k.toFixed(2)} (tự giảm khi máy chậm)`; }, 500);
+async function cast(opts = {}) {
+  if (busy || !A) return; busy = true;
+  resetUnit(A); resetUnit(T);
+  const p = { ...pin, ...(opts.pin || {}) };
+  if (opts.type && opts.type !== TYPE) await setType(opts.type);
+  if (opts.key) { R = FIRE_RECIPES[opts.key]; drawTree(); drawPins(); }
+  if (opts.picked) for (const [k, v] of Object.entries(opts.picked)) picked[k] = FIRE_RECIPES[v];
+  const roll = rollRecipe(R, { seed: opts.seed, kind: moveKind(A), crit: opts.crit ?? crit, miss: opts.miss ?? miss, pin: p, who: 'A' });
+  const chain = opts.noChain ? [] : chainOf(R).map((X, i) => ({ R: X, roll: rollRecipe(X, { seed: (roll.seed * 31 + i * 7) >>> 0, kind: moveKind(A), who: 'A' }) }));
+  last = roll;
+  $('info').textContent = `${R.vn} · hạt giống ${roll.seed} · ` + describe(R, roll) + (chain.length ? ((R.ownSpice || R.ownMega) ? ' · GIA VỊ: ' : R.tier === 4 ? ' · HỢP THỂ: ' : ' · MỞ MÀN: ') + chain.map(x => x.R.vn).join(R.tier === 4 ? ' + ' : ' → ') : '');
+  // 11/12: tên Anh to + Việt nhỏ (giống trận)
+  { let el = document.getElementById('bigname'); if (!el) { el = document.createElement('div'); el.id = 'bigname'; el.style.cssText = 'position:fixed;left:0;right:0;top:92px;z-index:45;text-align:center;pointer-events:none;transition:opacity .4s;font:900 30px system-ui;color:#fff;-webkit-text-stroke:2px #6b2400;paint-order:stroke fill;text-shadow:0 3px 8px #0008'; document.body.appendChild(el); }
+    el.innerHTML = `${(R.en || R.vn).toUpperCase()}<div style="font:800 15px system-ui;-webkit-text-stroke:0;color:#ffe2a8">${R.vn}</div>`; el.style.opacity = '1'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0'; }, 1800); }
+  window.__t0 = performance.now(); window.__hitAt = 0; window.__lastHit = 0;
+  let nh = 0;
+  try { await castSkill(R, { A, T, roll, chain, onHit: (r, f = 1) => { if (!window.__hitAt) window.__hitAt = performance.now(); window.__lastHit = performance.now(); if (nh++ < 8) popText(T.worldTop(V()), String(Math.max(1, Math.round((r.crit ? 58 : 34) * f))), 'hurt'); } }); } catch (e) { console.error(e); }
+  if (!window.__hitAt) window.__hitAt = -1;
+  await new Promise(r => setTimeout(r, 900)); resetUnit(A); resetUnit(T); window.__end = performance.now(); busy = false;
+}
+window.__picked = picked;
+$('b-go').onclick = () => { Sfx.unlock && Sfx.unlock(); cast(); };
+$('b-loop').onclick = async () => { loop = !loop; $('b-loop').classList.toggle('on', loop); while (loop) { await cast(); await new Promise(r => setTimeout(r, 500)); } };
+// 11/12: TỰ CHẠY — 8 chiêu Nhẹ → mỗi chiêu Vừa với đủ 8 vật (8 chiêu Nhẹ) → mỗi chiêu Nặng với 8 vật × 2 tầm (Vừa cận / xa)
+// → Mega với 8 vật × 2 tầm × 2 nhịp (2 chiêu Nặng). Bắt đầu từ CHIÊU ĐANG CHỌN. Có Tạm dừng / Chạy tiếp, Lùi / Tới, Dừng.
+// Đang tự chạy mà bấm 1 chiêu trên cây → nhảy tới lượt đầu tiên của chiêu đó.
+const AUTO = { on: false, paused: false, jumped: false, i: 0, list: [] }; window.__auto = AUTO;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function autoBar(t) { let el = document.getElementById('autobar'); if (!el) { el = document.createElement('div'); el.id = 'autobar';
+  el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:46;max-width:62vw;padding:6px 10px;border-radius:8px;background:#000a;color:#fff;font:700 13px system-ui;pointer-events:none'; document.body.appendChild(el); }
+  el.style.display = t ? 'block' : 'none'; el.innerHTML = t || ''; }
+function autoList() {
+  const L = FIRE_TREE.light, M = FIRE_TREE.medium, H = FIRE_TREE.heavy, MG = FIRE_TREE.mega[0];
+  const mel = M.filter(x => x.side === 'melee'), rng = M.filter(x => x.side !== 'melee'), list = [];
+  for (const l of L) list.push({ R: l, pk: {}, t: `NHẸ <b>${l.vn}</b>` });
+  for (const m of M) for (const l of L) list.push({ R: m, pk: { light: l }, t: `VỪA <b>${m.vn}</b> · vật từ Nhẹ: <b>${l.vn}</b>` });
+  for (const h of H) for (const [sd, arr] of [['cận', mel], ['xa', rng]]) L.forEach((l, i) => { const m = arr[i % arr.length];
+    list.push({ R: h, pk: { light: l, medium: m }, t: `NẶNG <b>${h.vn}</b> · vật: <b>${l.vn}</b> · tầm: Vừa ${sd} <b>${m.vn}</b>` }); });
+  for (const h of H) for (const [sd, arr] of [['cận', mel], ['xa', rng]]) L.forEach((l, i) => { const m = arr[i % arr.length];
+    list.push({ R: MG, pk: { light: l, medium: m, heavy: h }, t: `MEGA <b>${MG.vn}</b> · vật: <b>${l.vn}</b> · tầm: Vừa ${sd} <b>${m.vn}</b> · nhịp: Nặng <b>${h.vn}</b>` }); });
+  return list;
+}
+function autoShow() {
+  const it = AUTO.list[AUTO.i]; if (!it) return;
+  autoBar(`${AUTO.paused ? '⏸ TẠM DỪNG' : '▶ Tự chạy'} ${AUTO.i + 1}/${AUTO.list.length} · ${it.t}`);
+  $('b-pause').textContent = AUTO.paused ? '▶ Chạy tiếp' : '⏸ Tạm dừng'; $('b-pause').classList.toggle('on', AUTO.paused);
+}
+function autoJump(X) { const k = AUTO.list.findIndex(it => it.R === X); if (k >= 0) { AUTO.i = k; AUTO.jumped = true; autoShow(); } }
+function autoEnd() { AUTO.on = false; AUTO.paused = false; autoBar(''); $('autoctl').style.display = 'none'; $('b-all').style.display = ''; }
+$('b-all').onclick = async () => {
+  if (AUTO.on || busy) return;
+  Sfx.unlock && Sfx.unlock(); loop = false; $('b-loop').classList.remove('on');
+  AUTO.list = autoList();
+  { const exact = AUTO.list.findIndex(it => it.R === R && (!it.pk.light || it.pk.light === picked.light)); AUTO.i = exact >= 0 ? exact : Math.max(0, AUTO.list.findIndex(it => it.R === R)); }   // bắt đầu từ chiêu đang chọn (khớp cả vật Nhẹ đang chọn nếu có)
+  AUTO.on = true; AUTO.paused = false; AUTO.jumped = false;
+  $('b-all').style.display = 'none'; $('autoctl').style.display = '';
+  while (AUTO.on && AUTO.i < AUTO.list.length) {
+    if (AUTO.paused) { autoShow(); await sleep(150); continue; }
+    const it = AUTO.list[AUTO.i]; autoShow();
+    const pk = {}; for (const k in it.pk) pk[k] = it.pk[k].key;
+    AUTO.jumped = false;
+    await cast({ key: it.R.key, picked: pk });
+    drawTree();
+    for (let w = 0; w < 3 && AUTO.on && !AUTO.jumped; w++) await sleep(150);
+    if (!AUTO.on) break;
+    if (AUTO.jumped) AUTO.jumped = false;   // đã bấm Lùi / Tới / chọn chiêu: giữ chỗ vừa nhảy tới
+    else AUTO.i++;                           // (tạm dừng giữa chiêu: chiêu đang chạy xong rồi mới dừng, ở chiêu kế tiếp)
+  }
+  autoEnd();
+};
+$('b-pause').onclick = () => { AUTO.paused = !AUTO.paused; autoShow(); };
+$('b-next').onclick = () => { if (AUTO.i < AUTO.list.length - 1) { AUTO.i++; AUTO.jumped = true; autoShow(); } };
+$('b-prev').onclick = () => { if (AUTO.i > 0) { AUTO.i--; AUTO.jumped = true; autoShow(); } };
+$('b-stop').onclick = () => { AUTO.on = false; autoEnd(); };
+layout(); window.addEventListener('resize', () => setTimeout(layout, 80)); window.addEventListener('t3d-resize', () => setTimeout(layout, 50));
+const q = new URLSearchParams(location.search);
+if (q.get('s') && FIRE_RECIPES[q.get('s')]) { R = FIRE_RECIPES[q.get('s')]; drawTree(); drawPins(); }
+await setKind(Math.max(0, KINDS.findIndex(k => k[0] === (q.get('k') || (q.get('a') ? 'me' : '')))));
+for (const [r, k] of [['light', 'pl'], ['medium', 'pm'], ['heavy', 'ph']]) if (q.get(k) && FIRE_RECIPES[q.get(k)]) picked[r] = FIRE_RECIPES[q.get(k)];
+if (q.get('s') && FIRE_RECIPES[q.get('s')]) { R = FIRE_RECIPES[q.get('s')]; drawTree(); drawPins(); }
+await loadSet(TYPE);
+window.__sk = { get R() { return R; }, setType, cast, get busy() { return busy; }, get last() { return last; }, setKind, get A() { return A; } };
+for (const k of KINDS) makeSprite(k[1]).catch(() => {});
+if (q.get('auto')) { await preloadSkills(TYPE); setTimeout(() => cast(), 400); }
+</script>
+</body>
+</html>

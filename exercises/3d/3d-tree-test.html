@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Thử hoạ tiết Lửa mới — so với chiêu cũ</title>
+<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#c { position: fixed; inset: 0; display: block; touch-action: none; }
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.pop, .fx-pop { position: absolute; left: 0; top: 0; font-weight: 900; white-space: nowrap; will-change: transform; font-size: 30px; color: #fff;
+  -webkit-text-stroke: 2px #a3141b; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.4); }
+.pop.crit { font-size: 38px; color: #ffe066; -webkit-text-stroke: 2px #7a1800; }
+.pop.word { font-size: 20px; color: #fff3c2; -webkit-text-stroke: 2px #b8240a; }
+.fx-hurt { color: #fff; } .fx-miss { color: #e6edf5; }
+#lightning-flash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(230,240,255,.85); opacity: 0; }
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  display: flex; align-items: center; gap: 8px; background: linear-gradient(#0d1626ee, #0d162600); flex-wrap: wrap; }
+#top h1 { margin: 0; font-size: 16px; font-weight: 900; flex: 1; line-height: 1.2; min-width: 180px; }
+#top h1 small { display: block; font-size: 12px; font-weight: 700; color: #9fb3d1; }
+.tbtn { border: 0; border-radius: 10px; padding: 8px 11px; font: 800 13px system-ui; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; }
+.tbtn.on { background: #ffcb05; color: #1a1a1a; }
+#perf { font: 700 12px ui-monospace, monospace; color: #9fe39f; background: rgba(0,0,0,.35); padding: 6px 8px; border-radius: 8px; }
+#panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(12,8,6,.9); border-top: 2px solid #c8340c; }
+.row { display: grid; grid-template-columns: 90px repeat(3, 1fr); gap: 6px; margin: 4px 0; }
+.row .lab { font: 800 12px system-ui; color: #ffb070; display: flex; align-items: center; }
+.sk { border: 2px solid transparent; border-radius: 10px; padding: 8px 4px; font: 800 13px system-ui; color: #fff; cursor: pointer; line-height: 1.15; }
+.sk small { display: block; font-size: 10px; font-weight: 700; opacity: .8; }
+.sk.new { background: linear-gradient(#b8380e, #6a1404); }
+.sk.old { background: linear-gradient(#4a4f5e, #2a2e3a); }
+.sk.cur { border-color: #ffd04a; }
+#err { position: fixed; left: 8px; right: 8px; top: 60px; z-index: 99; background: #a3141b; color: #fff; padding: 10px; border-radius: 10px; font: 600 12px monospace; display: none; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx-layer"></div>
+<div id="lightning-flash"></div>
+<div id="err"></div>
+<div id="top">
+  <h1>Hoạ tiết Lửa mới (bản thử b) <small id="cur">Bấm chiêu mới, rồi bấm chiêu cũ cùng hàng để so.</small></h1>
+  <span id="perf">-- hình/giây</span>
+  <button class="tbtn" id="bLow">Máy yếu: tắt</button>
+  <button class="tbtn" id="bCam">Góc thấp</button>
+</div>
+<div id="panel">
+  <div class="row"><span class="lab">MỚI</span>
+    <button class="sk new" data-n="0">Hoả Cầu<small>Nhẹ · đánh xa</small></button>
+    <button class="sk new" data-n="1">Phun Lửa<small>Vừa · đánh xa</small></button>
+    <button class="sk new" data-n="2">Lốc Lửa<small>Nặng · đánh xa</small></button></div>
+  <div class="row"><span class="lab">CŨ (giữ nguyên)</span>
+    <button class="sk old" data-o="0">Chiêu nhẹ cũ<small id="o0"></small></button>
+    <button class="sk old" data-o="1">Chiêu vừa cũ<small id="o1"></small></button>
+    <button class="sk old" data-o="2">Chiêu nặng cũ<small id="o2"></small></button></div>
+</div>
+<script>
+window.addEventListener('error', e => { if (!e.message) return; const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += e.message + '\n'; });
+window.addEventListener('unhandledrejection', e => { const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += String(e.reason && (e.reason.stack || e.reason)) + '\n'; });
+</script>
+<script type="module">
+import { THREE, Core, initCore, worldToScreen, setFocusRect, shake, setQuality } from './3d-core.js';
+import { PkmSprite, updateSprites } from './3d-sprites.js';
+import { Sfx } from './3d-sound.js';
+import { initFX, playSkill, popText } from './3d-skill.js';
+import { LIGHT_SKILLS } from './3d-skill-light.js';
+import { MEDIUM_SKILLS } from './3d-skill-medium.js';
+import { HEAVY_SKILLS } from './3d-skill-heavy.js';
+import { createTreeFX } from './3d-tree-fx.js';
+import { fireShapes, FIRE_RAMP, fireSamples } from './3d-tree-fire.js';
+
+const $ = id => document.getElementById(id);
+initCore($('c'));
+initFX(Core.scene, $('fx-layer'));
+const scene = Core.scene;
+scene.background = new THREE.Color('#9fd3ff');
+scene.fog = new THREE.Fog('#9fd3ff', 30, 70);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#7cbf5a' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const pad = new THREE.Mesh(new THREE.CircleGeometry(6.2, 48), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.005; scene.add(pad);
+for (let i = 0; i < 14; i++) {
+  const a = i / 14 * Math.PI * 2, r = 12 + Math.random() * 6;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3 + Math.random() * 1.5, 7), new THREE.MeshLambertMaterial({ color: '#3f8f3a', flatShading: true }));
+  t.position.set(Math.cos(a) * r, 1.6, Math.sin(a) * r); scene.add(t);
+}
+
+// ── hoạ tiết mới ──
+const E = createTreeFX(THREE, { scene, camera: Core.camera, onTick: fn => Core.onTick(fn) });
+E.ramp('fire', FIRE_RAMP);
+E.setAtlas(fireShapes(E));
+const FIRE = fireSamples(THREE, E);
+window.__E = E;
+
+// ── chiêu cũ (chỉ đọc, không sửa) ──
+const OLD = [LIGHT_SKILLS, MEDIUM_SKILLS, HEAVY_SKILLS].map(L => L.find(s => s.type === 'fire'));
+OLD.forEach((k, i) => { $('o' + i).textContent = k ? k.name : '?'; });
+
+const HOME_A = new THREE.Vector3(0, 0, 2.6), HOME_B = new THREE.Vector3(0, 0, -2.6);
+async function mk(id, pos) { const s = new PkmSprite(id); s.group.position.copy(pos); await s.load(0); await Promise.race([s.ensureBack(0), new Promise(r => setTimeout(r, 4000))]); scene.add(s.group); return s; }
+const [A, B] = await Promise.all([mk(6, HOME_A), mk(143, HOME_B)]);
+
+let cam = 'low';
+function layout() {
+  const C = Core.CAM, portrait = Core.H >= Core.W, pr = $('panel').getBoundingClientRect(), top = 56;
+  const rect = { x: 0, y: top, w: Core.W, h: Math.max(140, pr.top - top) };
+  setFocusRect(rect);
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2));
+  if (cam === 'low') {
+    C.yawGoal = -0.5; C.pitchGoal = THREE.MathUtils.degToRad(13); C.lookYGoal = 1.2; C.focus.lerpVectors(HOME_A, HOME_B, 0.55);
+    C.distGoal = THREE.MathUtils.clamp(Math.max((portrait ? 5 : 6.2) / t * (Core.H / rect.h), 7.5 / t * (Core.H / rect.w)), 8, 30);
+  } else {
+    C.yawGoal = 0; C.pitchGoal = THREE.MathUtils.degToRad(44); C.lookYGoal = 0; C.focus.set(0, 0, 0);
+    C.distGoal = THREE.MathUtils.clamp(Math.max((portrait ? 8 : 7.4) / t * (Core.H / rect.h), 7 / t * (Core.H / rect.w)), 12, 48);
+  }
+  C.followK = 6;
+}
+Core.CAM.target.set(0, 0, 0); Core.CAM.focus.set(0, 0, 0);
+layout(); setTimeout(layout, 300);
+window.addEventListener('t3d-resize', () => setTimeout(layout, 50));
+Core.onTick(dt => {
+  updateSprites(dt, Core.CAM.target, 80);
+  const sa = worldToScreen(A.worldCenter(new THREE.Vector3())), sb = worldToScreen(B.worldCenter(new THREE.Vector3()));
+  const dx = sb.x - sa.x;
+  if (dx < -14) { A.setView('back', true); B.setView('front', true); } else if (dx > 14) { A.setView('back', false); B.setView('front', false); }
+});
+
+// ── bối cảnh cho chiêu mới ──
+function tweenBody(to, dur, { path, onStep } = {}) {
+  const from = A.body.position.clone();
+  return E.tween(dur, u => { const e = 1 - Math.pow(1 - u, 3); if (path) A.body.position.copy(path(e)); else A.body.position.lerpVectors(from, to, e); onStep && onStep(u); });
+}
+const dir = new THREE.Vector3().subVectors(HOME_B, HOME_A).setY(0).normalize();
+const C = {
+  from: () => A.worldCenter(new THREE.Vector3()), to: () => B.worldCenter(new THREE.Vector3()),
+  ground: v => new THREE.Vector3(v.x, 0, v.z), dir, dist: HOME_A.distanceTo(HOME_B),
+  move: (off, dur, o = {}) => tweenBody(off || A.body.position, dur, o), home: dur => tweenBody(new THREE.Vector3(), dur),
+  hit(k = 1, { crit = false, kb = 0.2 } = {}) {
+    const dmg = Math.max(1, Math.round(k * (crit ? 38 : 26) * (0.9 + Math.random() * 0.2)));
+    popText(B.worldTop(new THREE.Vector3()), String(dmg), 'hurt');
+    B.flash('hurt', 0.2);
+    if (kb > 0) { const o = dir.clone().multiplyScalar(kb * 0.6); E.tween(0.32, u => B.body.position.copy(o).multiplyScalar(Math.sin(Math.PI * Math.min(1, u * 1.3)) * (1 - u * 0.3))).then(() => B.body.position.set(0, 0, 0)); }
+    Sfx.impact('fire', Math.min(1.6, 0.5 + k * 0.6));
+  },
+  shake: (a, d) => shake(a, d),
+  sfx: { whoosh: (p, d) => Sfx.whoosh(p, d), charge: (t, p, d) => Sfx.charge(t, p, d), impact: (t, p) => Sfx.impact(t, p) },
+};
+
+let busy = false;
+async function run(label, fn) {
+  if (busy) return; busy = true;
+  $('cur').textContent = label;
+  const t0 = performance.now(); E.stats.peak = 0; let minF = 999;
+  const off = Core.onTick(dt => { if (dt > 0) minF = Math.min(minF, 1 / dt); });
+  try { await fn(); } finally {
+    off(); A.body.position.set(0, 0, 0); B.body.position.set(0, 0, 0); A.setOpacity(1); B.setOpacity(1);
+    $('cur').textContent = `${label}: ${((performance.now() - t0) / 1000).toFixed(1)} giây · đỉnh ${E.stats.peak} hạt · thấp nhất ${Math.round(minF)} hình/giây`;
+    busy = false;
+  }
+}
+const playNew = i => run(FIRE.SAMPLES[i].vn + ' (mới)', () => FIRE.SAMPLES[i].run(C));
+const playOld = i => run(OLD[i].name + ' (cũ)', () => playSkill(OLD[i].id, { attacker: A, target: B, type: 'fire', missed: false, power: 1.1,
+  onImpact: () => { popText(B.worldTop(new THREE.Vector3()), String(20 + Math.round(Math.random() * 30)), 'hurt'); B.flash('hurt', 0.2); } }));
+document.querySelectorAll('.sk.new').forEach(b => b.onclick = () => { Sfx.unlock(); playNew(+b.dataset.n); });
+document.querySelectorAll('.sk.old').forEach(b => b.onclick = () => { Sfx.unlock(); playOld(+b.dataset.o); });
+window.__playNew = playNew; window.__playOld = playOld; window.__busy = () => busy;
+
+let low = false;
+$('bLow').onclick = () => { low = !low; E.k = low ? 0.5 : 1; setQuality(low ? 'xlow' : 'high'); $('bLow').textContent = 'Máy yếu: ' + (low ? 'bật' : 'tắt'); $('bLow').classList.toggle('on', low); };
+$('bCam').onclick = () => { cam = cam === 'low' ? 'iso' : 'low'; $('bCam').textContent = cam === 'low' ? 'Góc thấp' : 'Góc chéo'; layout(); };
+let fN = 0, fT = 0;
+Core.onTick(dt => { fN++; fT += dt; if (fT >= 1) { $('perf').textContent = `${Math.round(fN / fT)} hình/giây · ${E.stats.fire + E.stats.smoke + E.stats.glow} hạt`; fN = 0; fT = 0; } });
+</script>
+</body>
+</html>

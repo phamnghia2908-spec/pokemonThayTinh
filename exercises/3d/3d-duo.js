@@ -14,6 +14,7 @@ import { Battle, calcStats, viSub, once, SKILL_MULT, addReward } from './3d-batt
 import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, glow, cpPower, calcCP, loadTypeSkills, skillTier, sparkBurst } from './3d-skill.js';
 import { PkmSprite } from './3d-sprites.js';
 import { TIER_DMG } from './3d-data-skills.js';
+import { playerSkills, typeSkills, prepareTypes } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 import { skillDmg } from './3d-skill-up.js';
 import { pokeInfo } from './3d-data.js';
 import { Sfx } from './3d-sound.js';
@@ -104,9 +105,11 @@ export class DuoBattle extends Battle {
     super.battleTick(dt);
     this.crewTick(dt);
     if (this.ended || !this.duo) return;
-    this.ally.sprite.setView('back', this.lead.flip);
-    this.e1.setView('front', this.wild.p.flip);
+    if (!this.ally.sprite._moveLock) this.ally.sprite.setView('back', this.lead.flip);   // 11/12: đang nghịch tự quay mặt → để yên
+    if (!this.e1._moveLock) this.e1.setView('front', this.wild.p.flip);
   }
+  /** 11/12: cặp thứ 2 cũng có hoạt động lúc chờ (3d-battle-life.js) */
+  lifePairs() { return this.duo && this.ally && this.types ? [[this.ally.sprite, this.e1, this.types.b, this.types.e1]] : []; }
 
   // ── giao diện: thanh máu chính (con đi cùng + con NPC thứ nhất) + 2 thanh nhỏ ──
   async setupUI() {
@@ -129,7 +132,7 @@ export class DuoBattle extends Battle {
     this.types = { a: this.meType, e0: E0.info.type };
     this.powers = { a: this.mePower, e0: E0.power };
     this.names = { a: this.meName, e0: E0.info.name };
-    this.skills = { a: this.typeSkills, e0: await loadTypeSkills(E0.info.type) };
+    this.skills = { a: this.typeSkills, e0: await typeSkills(E0.info.type).catch(() => []) };   // 10/12: quái/NPC = cây hệ nó
     if (this.duo) {
       const E1 = await mk(this.e1), ad = this.ally.data;
       const ms = calcStats(ad, false);
@@ -137,7 +140,8 @@ export class DuoBattle extends Battle {
       this.types.b = ad.type || 'normal'; this.types.e1 = E1.info.type;
       this.powers.b = cpPower(calcCP(ad.baseStats, ad.lv || 1)); this.powers.e1 = E1.power;
       this.names.b = ad.name || 'Pokémon'; this.names.e1 = E1.info.name;
-      this.skills.b = await loadTypeSkills(this.types.b); this.skills.e1 = await loadTypeSkills(E1.info.type);
+      this.skills.b = await playerSkills(ad).catch(() => []); this.skills.e1 = await typeSkills(E1.info.type).catch(() => []);   // 10/12: con của mình = chiêu cây đã chọn
+      prepareTypes([this.types.b, this.types.e1, this.types.e0]).catch(() => {});
       let bars = $('coop-bars');
       if (!bars) { bars = document.createElement('div'); bars.id = 'coop-bars'; $('bt-enemy').appendChild(bars); }
       bars.innerHTML = `<div class="cb" id="cb-p"><span>🐾 ${esc(this.names.b)} (của bạn)</span><div class="hp"><div id="cb-p-fill"></div></div></div>
@@ -237,7 +241,9 @@ export class DuoBattle extends Battle {
   }
   /** Chiêu tự chọn: chiêu chung + chiêu nhẹ / vừa của hệ (không dùng nặng / mega) */
   autoSkill(who) {
-    const ids = [...SKILL_LIST, ...(this.skills[who] || []).filter(k => k.tier === 'light' || k.tier === 'medium')].map(k => k.id);
+    // 10/12: mỗi hạng Nhẹ / Vừa bốc 1 chiêu ngẫu nhiên trong cây (giữ tỉ lệ cũ: 5 chiêu chung + 2 chiêu hệ)
+    const own = ['light', 'medium'].map(r => { const l = (this.skills[who] || []).filter(k => k.tier === r); return l[Math.floor(Math.random() * l.length)]; }).filter(Boolean);
+    const ids = [...SKILL_LIST, ...own].map(k => k.id);
     let s; do { s = ids[Math.floor(Math.random() * ids.length)]; } while (s === this['_last' + who] && ids.length > 1);
     this['_last' + who] = s;
     return s;
@@ -257,7 +263,8 @@ export class DuoBattle extends Battle {
       this.updateHP();
       if (S.hp <= 0) this.knockOut(t);
     });
-    await playSkill(s, { attacker: A, target: T, type: this.types[a], missed: !hit, power: this.powers[a], onImpact: apply, mark: a === 'a' ? markOf(window.__t3d?.leadData) : null });
+    await playSkill(s, { attacker: A, target: T, type: this.types[a], missed: !hit, power: this.powers[a], onImpact: apply, mark: a === 'a' ? markOf(window.__t3d?.leadData) : null,
+      tree: a === 'a' ? this.leadData?.tree : a === 'b' ? this.ally?.data?.tree : null, who: 'duo' + a });   // 10/12: chuỗi kế thừa chiêu cây
     if (hit) apply();
     await wait(0.25);
   }

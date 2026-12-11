@@ -18,14 +18,16 @@ import { playSkill, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, twee
 import { Sfx } from './3d-sound.js';
 import { rewardMult, addReward } from './3d-battle.js';
 import { markOf } from './3d-mark.js';
-import { TIER_ORDER } from './3d-data-skills.js';   // luật hồi chiêu: xem TIER_RULES (server kiểm tra lại)
+import { TIER_ORDER } from './3d-data-skills.js';
+import { battleLife } from './3d-battle-life.js';   // 11/12: hoạt động lúc chờ
+import { playerSkills, picksOf, ensureType, prepareTypes } from './3d-tree-battle.js';   // 10/12: cây chiêu mới   // luật hồi chiêu: xem TIER_RULES (server kiểm tra lại)
 
 const $ = id => document.getElementById(id);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PICK_SECONDS = 3;
 const TURN_SECONDS = 35;           // dự phòng — giờ thật lấy từ server (state.deadlineIn)
 // Chờ hiệu ứng tối đa bấy nhiêu giây (máy tắt màn hình / chuyển tab thì bỏ qua hiệu ứng, không bị kẹt)
-const ANIM_CAP = 7;
+const ANIM_CAP = 12;   // 10/12: chiêu Mega cây mới chạy cả chuỗi Nhẹ → Vừa → Nặng (~6–10 giây)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const SHARED_ICON = {
@@ -63,7 +65,7 @@ export class PvpBattle {
     $('quiz-options').innerHTML = '';
     // nộp đội: 1 con (Pokémon dẫn đầu) — server tự quy đổi chỉ số công bằng
     const d = this.leadData, b = d.baseStats || {};
-    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50, mark: markOf(d) }], v3d: true });   // 03/12: + dấu ấn (máy chủ chuyển tiếp thì đối thủ thấy)
+    this.sock()?.emit('team:submit', { roomId: this.roomId, team: [{ id: d.id, name: d.name || 'Pokémon', type: d.type || 'normal', hp: b.hp || 50, atk: b.atk || 50, def: b.def || 50, sAtk: b.sAtk || 50, mark: markOf(d), tree: picksOf(d) }], v3d: true });   // 10/12: + chiêu cây đã chọn (server-skills.js kiểm tra)   // 03/12: + dấu ấn (máy chủ chuyển tiếp thì đối thủ thấy)
 
     this.on('battle:start', x => this.onStart(x));
     this.on('state:update', st => this.onState(st));
@@ -87,7 +89,10 @@ export class PvpBattle {
     this.meType = this.leadData.type || this.myUnit.type || 'normal';
     this.oppType = this.oppUnit.type || 'normal';
     this.oppName = this.match.opponentName || this.oppUnit.name;
-    this.mySkills = await loadTypeSkills(this.meType);
+    // 10/12: chiêu cây đã chọn (chưa chọn → chỉ chiêu tự do) · nạp tên chiêu 2 hệ, dựng sẵn hiệu ứng chạy nền (không bắt server chờ)
+    await Promise.all([ensureType(this.meType), ensureType(this.oppType)]).catch(() => {});
+    this.mySkills = await playerSkills(this.leadData).catch(() => []);
+    prepareTypes([this.meType, this.oppType]).catch(() => {});
     this.mePower = cpPower(calcCP(this.leadData.baseStats, this.leadData.lv || 1));
     // Pokémon của đối thủ
     this.opp = new PkmSprite(this.oppUnit.id);
@@ -145,6 +150,7 @@ export class PvpBattle {
     this.world?.clearAreas([{ x: center.x, z: center.z, r: gap * 0.5 + 4 }, ...[4, 9, 15].map(k => ({ x: this.leadHome.x - dir.x * k, z: this.leadHome.z - dir.z * k, r: 4 + k * 0.15 }))]);
     this.baseYaw = Math.atan2(-dir.x, -dir.z);
     this._offTick = Core.onTick(() => this.tick());
+    try { this.life = battleLife(); this.life.add(this.lead, this.opp, this.meType, this.oppType); } catch (e) { console.warn('[battle-life]', e); }   // 11/12
     this._onResize = () => this.layout();
     window.addEventListener('t3d-resize', this._onResize);
   }
@@ -165,7 +171,8 @@ export class PvpBattle {
     if (!this.opp || !this.lead) return;
     const sl = worldToScreen(this.lead.group.position), so = worldToScreen(this.opp.group.position);
     const dx = so.x - sl.x;
-    if (dx < -14) { this.lead.setView('back', true); this.opp.setView('front', true); }
+    if (this.lead._moveLock || this.opp._moveLock) { /* 10/12: chiêu cây đang tự quay mặt */ }
+    else if (dx < -14) { this.lead.setView('back', true); this.opp.setView('front', true); }
     else if (dx > 14) { this.lead.setView('back', false); this.opp.setView('front', false); }
     // đồng hồ lượt
     if (this.turnEnd && !this.ended) {
@@ -319,6 +326,7 @@ export class PvpBattle {
       await wait(0.25);
       await playSkill(skill, {
         attacker: atk, target: tgt, type, missed: !hit, power: meAtk ? this.mePower : 1, mark: meAtk ? markOf(this.leadData) : (this.oppUnit?.mark || null),
+        tree: meAtk ? this.leadData?.tree : this.oppUnit?.tree, seed: rr.seed, who: 'pvp' + this.roomId + (meAtk ? this.me : this.oppId),   // 10/12: 2 máy cùng hạt giống → cùng biến thể
         onImpact: () => { this.applyHP(this.state); if (rr.guarded) popText(tgt.worldTop(V()), 'ĐỠ ½', 'miss'); this.clearShield(); },
       }).catch(() => {});
       this.clearShield();
@@ -347,6 +355,7 @@ export class PvpBattle {
     this.shownHp = { me: mine.hp, en: theirs.hp };
     set('bt-me-hp-fill', 'bt-me-hp-text', mine.hp, mine.maxHp);
     set('bt-en-hp-fill', 'bt-en-hp-text', theirs.hp, theirs.maxHp);
+    if (this.life) { this.life.hp(this.lead, mine.hp / mine.maxHp); this.life.hp(this.opp, theirs.hp / theirs.maxHp); }   // 11/12
   }
   updateStats() { $('bt-stats').innerHTML = `<span class="ok">Đúng ${this.correct}</span><span class="bad">Sai ${this.wrong}</span><span>${this.total} câu</span>`; }
   banner(text, sub, color) {
@@ -385,7 +394,7 @@ export class PvpBattle {
   }
   async finishLocal(kind, reason) {
     if (this.ended) return;
-    this.ended = true;
+    this.ended = true; if (this.life) { this.life.stop(); this.life = null; }   // 11/12: hết trận → thôi nghịch
     sessionStorage.removeItem('t3d_room');
     $('skill-picker').classList.remove('show');
     this.clearShield();
@@ -425,6 +434,7 @@ export class PvpBattle {
     window.removeEventListener('t3d-resize', this._onResize);
     setFocusRect(null);
     this._offTick && this._offTick();
+    if (this.life) this.life.stop(); this.life = null;   // 11/12
     if (this.opp) Core.scene.remove(this.opp.group);
     const r = this.online.pvpOpp; if (r) r.inPvp = false;
     this.online.pvpOpp = null;

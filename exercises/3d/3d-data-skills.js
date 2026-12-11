@@ -11,14 +11,14 @@
  *    Bảng chọn xếp Mega → Nặng → Vừa → Nhẹ → Tự do; hết giờ không chọn → tự lấy chiêu MẠNH nhất đang dùng được;
  *    trả lời sai → đánh hụt bằng chiêu YẾU nhất (đỡ phí chiêu mạnh).
  *  Đánh nhanh tại chỗ (quái 1–2★): mỗi câu đúng ra 1 chiêu BẤT KỲ trong cả chuỗi, không giới hạn.
- *  Đấu với bạn: cùng luật, server.js kiểm tra lại (V3D_CD).
- *  TIER_DMG: chiêu càng mạnh càng nhiều sát thương. Đổi số ở đây thì nhớ đổi cả V3D_TIER_DMG trong server.js.
+ *  Đấu với bạn: cùng luật, máy chủ kiểm tra lại (server-skills.js). 10/12: chiêu của mình = chiêu CÂY đã chọn (3d-tree-battle.js).
+ *  TIER_DMG: chiêu càng mạnh càng nhiều sát thương. Đổi số ở đây thì nhớ đổi cả TIER_DMG trong server-skills.js (máy chủ).
  *  Tên chiêu nên kết thúc bằng _light / _medium / _heavy / _mega (server dựa vào đó để nhận hạng).
  */
 export const SKILL_FILES = ['./3d-skill-light.js', './3d-skill-medium.js', './3d-skill-heavy.js', './3d-skill-mega.js'];
 
 // HỒI CHIÊU (số lượt phải chờ sau khi dùng) — không cần trả lời đúng liên tiếp.
-// shared = chiêu chung ("tự do"). Đổi số ở đây thì đổi cả V3D_CD trong server.js.
+// shared = chiêu chung ("tự do"). Đổi số ở đây thì đổi cả CD trong server-skills.js (máy chủ).
 export const TIER_RULES = {
   light: { cooldown: 1 },
   medium: { cooldown: 2 },

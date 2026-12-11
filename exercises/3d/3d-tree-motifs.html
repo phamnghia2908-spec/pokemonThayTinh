@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bảng hoạ tiết các hệ — 16 loại mỗi hệ</title>
+<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#c { position: fixed; inset: 0; display: block; }
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 5; padding: calc(8px + env(safe-area-inset-top)) 12px 18px; background: linear-gradient(#0d1626ee, #0d162600);
+  display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+#top h1 { margin: 0; font-size: 17px; font-weight: 900; flex: 1; min-width: 200px; }
+#top h1 small { display: block; font-size: 13px; font-weight: 700; color: #ffd9a8; margin-top: 3px; }
+#perf { font: 700 12px ui-monospace, monospace; color: #9fe39f; background: rgba(0,0,0,.35); padding: 6px 8px; border-radius: 8px; }
+.tbtn { border: 0; border-radius: 10px; padding: 7px 10px; font: 800 13px system-ui; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; }
+.tbtn.on { background: #ffcb05; color: #1a1a1a; }
+.ty { font-size: 14px; padding: 8px 14px; }
+#panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: rgba(12,8,6,.9); border-top: 2px solid #c8340c; }
+.grp { display: grid; grid-template-columns: 74px repeat(8, 1fr); gap: 5px; margin: 3px 0; }
+.grp .lab { font: 800 12px system-ui; color: #ffb070; display: flex; align-items: center; line-height: 1.1; }
+.m { border: 2px solid transparent; border-radius: 9px; padding: 6px 3px; font: 800 12px system-ui; color: #fff; cursor: pointer; line-height: 1.1; }
+.m small { display: block; font-size: 10px; opacity: .75; font-weight: 700; }
+.m.old { background: linear-gradient(#5a4a3e, #302620); }
+.m.new { background: linear-gradient(#b8380e, #6a1404); }
+.m.cur { border-color: #ffd04a; }
+@media (max-width: 760px) { .grp { grid-template-columns: repeat(4, 1fr); } .grp .lab { grid-column: 1 / -1; } }
+#err { position: fixed; left: 8px; right: 8px; top: 70px; z-index: 99; background: #a3141b; padding: 10px; border-radius: 10px; font: 600 12px monospace; display: none; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="err"></div>
+<div id="top">
+  <h1 id="name">Bảng hoạ tiết<small id="desc">Bấm từng hoạ tiết bên dưới để xem (tự chạy lặp lại).</small></h1>
+  <span id="perf">--</span>
+  <span id="types" style="display:flex;gap:6px"></span>
+  <button class="tbtn" id="bLow">Máy yếu: tắt</button>
+  <button class="tbtn" id="bAuto">Tự chạy lần lượt</button>
+</div>
+<div id="panel">
+  <div class="grp" id="g0"><span class="lab">GỐC (8)</span></div>
+  <div class="grp" id="g1"><span class="lab">MỚI (8)</span></div>
+</div>
+<script>
+window.addEventListener('error', e => { if (!e.message) return; const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += e.message + '\n'; });
+window.addEventListener('unhandledrejection', e => { const b = document.getElementById('err'); b.style.display = 'block'; b.textContent += String(e.reason && (e.reason.stack || e.reason)) + '\n'; });
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { createTreeFX } from './3d-tree-fx.js';
+import { FIRE_TYPE } from './3d-tree-fire.js';
+import { ICE_TYPE } from './3d-tree-ice.js';
+import { ELEC_TYPE } from './3d-tree-electric.js';
+import { WATER_TYPE } from './3d-tree-water.js';
+import { GRASS_TYPE } from './3d-tree-grass.js';
+import { POISON_TYPE } from './3d-tree-poison.js';
+import { GROUND_TYPE } from './3d-tree-ground.js';
+import { FLYING_TYPE } from './3d-tree-flying.js';
+import { PSYCHIC_TYPE } from './3d-tree-psychic.js';
+import { FIGHTING_TYPE } from './3d-tree-fighting.js';
+import { GHOST_TYPE } from './3d-tree-ghost.js';
+import { DRAGON_TYPE } from './3d-tree-dragon.js';
+import { DARK_TYPE } from './3d-tree-dark.js';
+import { BUG_TYPE } from './3d-tree-bug.js';
+import { ROCK_TYPE } from './3d-tree-rock.js';
+import { STEEL_TYPE } from './3d-tree-steel.js';
+import { FAIRY_TYPE } from './3d-tree-fairy.js';
+import { NORMAL_TYPE } from './3d-tree-normal.js';
+const TYPES = [FIRE_TYPE, ICE_TYPE, ELEC_TYPE, WATER_TYPE, GRASS_TYPE, POISON_TYPE, GROUND_TYPE, FLYING_TYPE, PSYCHIC_TYPE, FIGHTING_TYPE, GHOST_TYPE, DRAGON_TYPE, DARK_TYPE, BUG_TYPE, ROCK_TYPE, STEEL_TYPE, FAIRY_TYPE, NORMAL_TYPE];
+
+const $ = id => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fd3ff');
+scene.fog = new THREE.Fog('#9fd3ff', 25, 60);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+scene.add(new THREE.HemisphereLight('#ffffff', '#6a8a4a', 1.6));
+const sun = new THREE.DirectionalLight('#fff4e0', 1.4); sun.position.set(4, 8, 5); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#7cbf5a' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const pad = new THREE.Mesh(new THREE.CircleGeometry(5.5, 48), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.005; scene.add(pad);
+// cột đá làm mốc (để thấy cỡ hiệu ứng + ánh lửa hắt)
+const rock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.6, 9), new THREE.MeshLambertMaterial({ color: '#b9b3a8', flatShading: true }));
+rock.position.set(-2.3, 0.8, -1.0); scene.add(rock);
+for (let i = 0; i < 12; i++) {
+  const a = i / 12 * Math.PI * 2, r = 11 + Math.random() * 5;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3 + Math.random() * 1.5, 7), new THREE.MeshLambertMaterial({ color: '#3f8f3a', flatShading: true }));
+  t.position.set(Math.cos(a) * r, 1.6, Math.sin(a) * r); scene.add(t);
+}
+const ticks = [];
+// mỗi hệ 1 bộ vẽ riêng (atlas + dải màu riêng), tạo khi mở lần đầu
+const SETS = {};
+function getSet(T) {
+  if (SETS[T.key]) return SETS[T.key];
+  const E = createTreeFX(THREE, { scene, camera, onTick: fn => ticks.push(fn), ...T.fx });
+  for (const [n, st] of Object.entries(T.ramps)) E.ramp(n, st);
+  E.setAtlas(T.shapes(E));
+  return SETS[T.key] = { E, M: T.motifs(THREE, E) };
+}
+let E = null, M = [], TY = null;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const portrait = h > w;
+  camera.position.set(0, portrait ? 4.6 : 3.6, portrait ? 10 : 6.6);
+  camera.lookAt(0, portrait ? 1.2 : 1.15, 0);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+
+
+let cur = -1, token = 0, auto = false, low = false;
+async function loop(i) {
+  const my = ++token;
+  cur = i;
+  document.querySelectorAll('.m').forEach(b => b.classList.toggle('cur', +b.dataset.i === i));
+  $('name').firstChild.textContent = TY.vn.toUpperCase() + ' · ' + (M[i].g ? 'MỚI · ' : 'GỐC · ') + M[i].n;
+  $('desc').textContent = M[i].d;
+  E.reset();
+  let n = 0;
+  while (my === token) {
+    E.stats.peak = 0;
+    await M[i].run();
+    n++;
+    if (auto && n >= 2 && my === token) { loop((i + 1) % M.length); return; }
+  }
+}
+function setType(key, start = 8) {
+  token++;
+  for (const k in SETS) { SETS[k].E.reset(); SETS[k].E.setVisible(false); }
+  TY = TYPES.find(t => t.key === key);
+  ({ E, M } = getSet(TY));
+  E.setVisible(true); E.k = low ? 0.5 : 1;
+  window.__E = E;
+  document.querySelectorAll('.ty').forEach(b => b.classList.toggle('on', b.dataset.k === key));
+  document.querySelector('#panel').style.borderTopColor = TY.color;
+  for (const g of [0, 1]) { const el = $('g' + g); el.querySelectorAll('.m').forEach(b => b.remove()); }
+  M.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'm ' + (m.g ? 'new' : 'old'); b.dataset.i = i; b.textContent = m.n;
+    b.onclick = () => { auto = false; $('bAuto').classList.remove('on'); loop(i); };
+    $('g' + m.g).appendChild(b);
+  });
+  if (start >= 0) loop(start);
+}
+TYPES.forEach(T => { const b = document.createElement('button'); b.className = 'tbtn ty'; b.dataset.k = T.key; b.textContent = T.vn; b.onclick = () => setType(T.key); $('types').appendChild(b); });
+window.__type = (k) => setType(k, -1);
+window.__motif = (i) => { auto = false; token++; cur = i; E.reset(); E.stats.peak = 0; return M[i].run(); };
+
+$('bLow').onclick = () => { low = !low; E.k = low ? 0.5 : 1; $('bLow').textContent = 'Máy yếu: ' + (low ? 'bật' : 'tắt'); $('bLow').classList.toggle('on', low); };
+$('bAuto').onclick = () => { auto = !auto; $('bAuto').classList.toggle('on', auto); if (auto) loop(cur < 0 ? 0 : cur); };
+
+let last = performance.now(), fN = 0, fT = 0;
+window.__manual = false;
+window.__step = (dt) => { for (const f of ticks) f(dt); renderer.render(scene, camera); };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (window.__manual) return;
+  for (const f of ticks) f(dt);
+  renderer.render(scene, camera);
+  fN++; fT += dt;
+  if (fT >= 1) { $('perf').textContent = `${Math.round(fN / fT)} hình/giây · ${E.stats.fire + E.stats.smoke + E.stats.glow} hạt`; fN = 0; fT = 0; }
+}
+requestAnimationFrame(frame);
+{ const q = new URLSearchParams(location.search); setType(q.get('t') || 'fire', window.__noAuto ? -1 : (q.has('m') ? +q.get('m') : 8)); }
+</script>
+</body>
+</html>

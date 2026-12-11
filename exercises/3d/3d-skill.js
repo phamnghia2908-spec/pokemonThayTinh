@@ -235,8 +235,12 @@ function fxScale(rdt) {
   const k = 1 / (f * sp); FXT.after += rdt * k;
   return k;
 }
+// 10/12: đồng hồ nhịp của chiêu cây (3d-tree-timing.js) — khựng hình / chậm lại cũng áp cho tween, wait, hạt cũ
+let extScale = null;
+export function setFxTimeScale(fn) { extScale = fn; }
 function updateFX(dt) {
   dt *= fxScale(dt);
+  if (extScale) dt *= extScale();
   // hạt
   const h = Core.renderer.domElement.height;
   P.mat.uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2)));
@@ -786,7 +790,27 @@ function sayName(id) {
   const now = performance.now(), queue = now - lastSay < 1200; lastSay = now;
   import('./3d-ui-actions.js').then(m => m.speakEn(t + '!', { queue, rate: 0.95 })).catch(() => {});
 }
+/** 11/12: 2 con đang có "hoạt động lúc chờ" (3d-battle-life.js) → đánh dấu bận trong lúc ra chiêu (không nghịch giữa chiêu),
+ *  xong chiêu báo lại để con đánh ăn mừng / con bị đánh kêu đau / đánh hụt thì ngã dập mặt. Không đổi gì về luật. */
 export function playSkill(name, ctx) {
+  const A = ctx && ctx.attacker, T = ctx && ctx.target, life = (A && A._life) || (T && T._life);
+  if (!life) return playSkill0(name, ctx);
+  const mark = (u, d) => { if (u && u !== window) u._busy = Math.max(0, (u._busy || 0) + d); };
+  mark(A, 1); if (T !== A) mark(T, 1);
+  let once = false;
+  const done = () => { if (once) return; once = true; mark(A, -1); if (T !== A) mark(T, -1); try { life.react(A, T, !!ctx.missed); } catch (e) { /* */ } };
+  let r; try { r = playSkill0(name, ctx); } catch (e) { done(); throw e; }
+  return Promise.resolve(r).then((v) => { done(); return v; }, (e) => { done(); throw e; });
+}
+function playSkill0(name, ctx) {
+  // 10/12: chiêu CÂY MỚI (tr_<hệ>_<ô>_<hạng>) → bộ máy mới 3d-tree-battle.js (nhịp riêng, không dùng bảng làm chậm cũ)
+  if (/^tr_[a-z]+_[a-z]+_(light|medium|heavy|mega)$/.test(name || '')) {
+    ++FXT.tok; FXT.on = false; setFxMark(null);
+    return import('./3d-tree-battle.js').then(m => m.playTree(name, ctx), e => {
+      console.error('[tree skill]', name, e);
+      if (!ctx.missed && ctx.onImpact) ctx.onImpact();   // không tải được file chiêu → vẫn trừ máu đúng luật
+    });
+  }
   const fn = SKILLS[name] || SKILLS.tackle;
   sayName(SKILLS[name] ? name : 'tackle');
   let hit = false;

@@ -21,6 +21,7 @@ import '../pkm_evolution_data.js';
 import { slotCount, toNextSlot, overflowRefund, keepOnly, SLOT_PER } from './3d-bagrules.js';
 import { natureTag } from './3d-nature.js';
 import { MarkUI } from './3d-markui.js';
+import { openTree, picksOf, canPickNext, COST, TIERS } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 import '../pkm_level_rules.js';          // window.PKM_RULES — luật cấp 1–100, tiến hoá, đá, thả (chung với 2D)
 const RULES = () => window.PKM_RULES;
 
@@ -587,7 +588,8 @@ export const Bag = {
     el.innerHTML = `<div class="bd-top"><img src="${IMG(pk.id)}" alt=""><div><b>${esc(pk.name)}</b>
         <small>Hệ ${esc(pk.type || 'normal')} · <b class="bd-lv">Lv ${lv}${R ? '/' + cap : ''}</b> · ${esc(natureTag(pk))} · CP ${calcCP(b, lv).toLocaleString('vi-VN')}</small>
         <div class="bd-stats"><span>HP ${st(b.hp)}</span><span>Công ${st(b.atk)}</span><span>Thủ ${st(b.def)}</span><span>Đặc công ${st(b.sAtk || b.atk)}</span></div>
-        <button class="r-btn" id="bd-mark" style="margin-top:6px">🎨 Tủ chiêu (dấu ấn)</button></div></div>
+        <button class="r-btn" id="bd-mark" style="margin-top:6px">🎨 Tủ chiêu (dấu ấn)</button>
+        <button class="r-btn" id="bd-tree" style="margin-top:6px">🌳 Cây chiêu ${TIERS.filter(r => picksOf(pk)[r]).length}/4${canPickNext(pk, inv) ? ' · <b style="color:#ffe14d">chọn được!</b>' : ''}</button></div></div>
       ${R ? `<div class="bd-up"><span class="bu-exp">✨ ${exp.toLocaleString('vi-VN')} EXP</span>
         <button class="r-btn" id="bd-up1" ${max || locked || busy || exp < c1 ? 'disabled' : ''}>${max ? 'Đã Lv.100' : locked ? `🔒 Lv.${cap}` : `+1 cấp · ${c1} EXP`}</button>
         <button class="r-btn" id="bd-up5" ${max || locked || !n5 || busy || exp < c5 ? 'disabled' : ''}>+${n5} cấp · ${c5} EXP</button></div>
@@ -629,6 +631,10 @@ export const Bag = {
       if (window.__t3d?.leadData?.uid === pk.uid) window.__t3d.leadData.mark = m;
       this.ctx.toast(`🎨 Đã lưu dấu ấn chiêu cho ${pk.name}!`);
     });
+    if ($('bd-tree')) $('bd-tree').onclick = () => openTree(pk).then(() => {   // 10/12: cây chiêu (điểm = số bài đã học)
+      if (window.__t3d?.leadData?.uid === pk.uid) { const r = readInv().find(x => x.uid === pk.uid); if (r) window.__t3d.leadData.tree = r.tree; }
+      this.render();
+    });
     if ($('bd-up1')) $('bd-up1').onclick = () => up(1);
     if ($('bd-up5')) $('bd-up5').onclick = () => up(5);
     if ($('bd-stone')) $('bd-stone').onclick = () => {
@@ -644,7 +650,8 @@ export const Bag = {
       if (lead) return why('Đây là Pokémon đang đi cùng — chọn con khác đi cùng trước khi thả.');
       if (pk.inTeam) return why('Pokémon này đang trong đội hình — cho rời đội trước khi thả.');
       const dv = R ? R.releaseRefund(pk) : 0;
-      confirmBox(`Thả <b>${esc(pk.name)}</b> về tự nhiên?<br>Bạn nhận lại <b>${dv} DV</b> và không lấy lại được con này.`, 'Thả', () => {
+      const tp = TIERS.reduce((s, r) => s + (picksOf(pk)[r] ? COST[r] : 0), 0);   // 10/12: điểm chiêu đã dồn → hoàn lại
+      confirmBox(`Thả <b>${esc(pk.name)}</b> về tự nhiên?<br>Bạn nhận lại <b>${dv} DV</b>${tp ? ` và <b>${tp} điểm chiêu</b> (dồn cho con khác được)` : ''}, không lấy lại được con này.`, 'Thả', () => {
         const r = R ? R.release(pk.uid) : null;
         let all = readInv();
         if (!R) all = all.filter(o => o.uid !== pk.uid);

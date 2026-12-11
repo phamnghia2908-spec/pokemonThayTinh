@@ -100,7 +100,7 @@
     <div class="gate" data-act="back" data-pad="inside"><span class="tag">Ra thị trấn<small>Back to town</small></span></div>
   </section>
 
-  <!-- nhân vật của mình: Pokémon trong kho, giống phần Đấu Online -->
+  <!-- nhân vật của mình — 11/12 đã ẩn (pkm_town.js NO_HERO), chỉ bấm vào toà nhà -->
   <div class="hero" id="me"><img alt=""><span class="nm"></span></div>
   <div class="fade" id="fade"></div>
 </div>
@@ -274,6 +274,8 @@
 <script src="pkm_garden_tree.js"></script>
 <!-- Logic vườn (gộp từ pkm_garden cũ, đã đơn giản hóa) -->
 <script src="pkm.js?v=20261123b"></script>
-<script src="pkm_town.js?v=20261203d1"></script>
+<script src="pkm_town.js?v=20261211x4"></script>
+<!-- 11/12: nhắc / ép làm bài kiểm tra (chưa làm: cảnh báo · làm rồi: hiện điểm · quá 3 ngày chưa làm: khoá Bản đồ 3D/2D) -->
+<script type="module" src="pkm_test_guard.js?v=20261211x4&mode=hall"></script>
 </body>
 </html>

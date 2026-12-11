@@ -78,6 +78,8 @@ import { catchCheck, addCaught, catchCost } from './3d-capture.js';
 import { Egg } from './3d-egg.js';
 import { randomMark } from './3d-mark.js';
 import { addFloraExclusions } from './3d-world-flora.js';
+import { idleBrain } from './3d-tree-idle.js';   // 11/12: Pokémon đi cùng nghịch ngợm khi chủ đứng yên
+import { setTalkGate } from './3d-idle-talk.js';   // 11/12: …và nói câu tiếng Anh (ngoài trận đọc to)
 const GYM_PKM = Object.fromEntries(Object.entries(LEADERS).map(([c, L]) => [c, L.pkm]));
 
 const AGGRO_R = 6, CHASE_SPEED = 3.6, CALM_AFTER = 20;
@@ -1131,6 +1133,7 @@ function updateTrainer(dt) {
   if (S.leadRest && S.lead) {                  // Pokémon mệt đang nghỉ trong bóng: đi theo vô hình, sẵn sàng hiện lại
     S.L.pos.copy(S.T.pos); S.lead.group.position.copy(S.T.pos); if (!S.battle) S.lead.group.visible = false;
   } else if (!S.battle && S.lead && !S.swapping && !Mount.on) updateFollower(dt);
+  if (S.leadRest || S.battle || !S.lead || S.swapping || Mount.on) followerLifeOff();   // 11/12: vào trận / cưỡi / đổi con → thôi nghịch
   else if (S.lead && S.L.hopping) { S.L.hopping = false; S.lead.body.position.y = 0; S.lead.mat.rotation = 0; S.lead.animSpeed = 1; }
   const m = S.marker;
   if (m) { m.material.opacity = Math.max(0, m.material.opacity - dt * 1.2); m.scale.setScalar(1 + (1 - m.material.opacity) * 0.6); }
@@ -1235,6 +1238,32 @@ function updateFollower(dt) {
   P.animSpeed = 1 + k * 0.7;
   L.pos.y = H(L.pos.x, L.pos.z);
   P.group.position.copy(L.pos);
+  followerLife(dt, k <= 0.08 && !moving && !L.trick && !pet && !S.swim && !(L.happy > 0));
+}
+/** 11/12: NGHỊCH NGỢM NGOÀI TRẬN (3d-tree-idle.js) — chủ đứng yên đủ lâu → con đi cùng tự chơi 1 mình
+ *  (ngáp, gãi, đuổi đuôi, ngủ gật, hắt xì…). Chủ đi tiếp → thôi ngay, chạy theo. Chỉ là hình ảnh. */
+const FL_WAIT = 1.5, FL_GAP = [2, 4];   // thầy chọn 11/12: nghịch nhiều (giống trong trận)
+let FL = null;
+// đọc câu chỉ khi rảnh: không trong trận / câu hỏi / hội thoại Pokémon đi cùng / nhà / Gym (máy đang nói thì 3d-idle-talk.js tự im)
+setTalkGate(() => !S.battle && !S.ask && !Buddy.bubble && !document.hidden && !House.active && !Home.active && !Gym.active && !S.swapping);
+function followerLifeOff() { if (FL) { FL.B.stop(); FL = null; } }
+function followerLife(dt, calm) {
+  const P = S.lead;
+  if (FL && FL.u !== P) followerLifeOff();
+  if (!P) return;
+  if (!calm) { if (FL) { FL.still = 0; if (FL.on) { FL.on = false; FL.B.pause(true); } } return; }
+  if (!FL) { try { FL = { u: P, B: idleBrain(P, { type: S.leadData?.type || 'normal', auto: false, voice: true }), still: 0, next: 0.5, on: false }; FL.B.pause(true); } catch (e) { FL = null; return; } }
+  FL.still += dt;
+  if (FL.still < FL_WAIT) return;
+  if (!FL.on) { FL.on = true; FL.B.pause(false); FL.next = 0.3; }
+  S.L.idleT = 5;                                  // trò cũ (nhảy cẫng / chạy vòng / lắc lư) nhường chỗ
+  if (FL.B.acting || P._busy || P._moveLock && !FL.B._lock) return;
+  FL.next -= dt; if (FL.next > 0) return;
+  FL.next = FL_GAP[0] + Math.random() * (FL_GAP[1] - FL_GAP[0]);
+  if (Math.random() < 0.18) return;               // thỉnh thoảng chỉ đứng thở
+  const a = FL.B.choose(['solo']); if (!a) return;
+  FL.B.recent.push(a.key); if (FL.B.recent.length > 3) FL.B.recent.shift();
+  FL.B.play(a.key);
 }
 
 // ───────────────────────── Gặp quái / cổng / nhà → hỏi trước ─────────────────────────

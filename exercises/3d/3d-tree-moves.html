@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bảng 28 động tác Pokémon — cây chiêu mới</title>
+<!-- importmap PHẢI đứng trước mọi <script type="module"> (Safari/iOS) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+#c { position: fixed; inset: 0; display: block; touch-action: none; }
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.fx-pop { position: absolute; left: 0; top: 0; font-weight: 900; white-space: nowrap; will-change: transform;
+  font-size: 34px; color: #ffe066; -webkit-text-stroke: 2px #6b2400; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.4); }
+.fx-hurt { color: #ffffff; -webkit-text-stroke: 2px #a3141b; }
+.fx-miss { color: #e6edf5; font-size: 28px; -webkit-text-stroke: 2px #34465e; }
+#lightning-flash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(230,240,255,.85); opacity: 0; }
+#top { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: calc(8px + env(safe-area-inset-top)) 12px 14px;
+  display: flex; align-items: flex-start; gap: 8px; background: linear-gradient(#0d1626ee, #0d162600); }
+#top h1 { margin: 0; font-size: 16px; font-weight: 900; flex: 1; line-height: 1.25; min-width: 0; }
+#top h1 small { display: block; font-size: 12.5px; font-weight: 700; color: #ffe2a8; margin-top: 3px; }
+.tbtn { border: 0; border-radius: 10px; padding: 8px 11px; font: 800 13px system-ui; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; white-space: nowrap; }
+.tbtn.on { background: #ffcb05; color: #1a1a1a; }
+#panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  background: rgba(10,16,30,.92); border-top: 2px solid #ffcb05; max-height: 52vh; overflow-y: auto; }
+#row1 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 5px; }
+#row1 .lab { font: 800 12px system-ui; color: #9fb3d1; margin-right: 2px; }
+.kb { border: 2px solid transparent; border-radius: 9px; padding: 5px 8px; font: 800 12px system-ui; color: #fff; background: #26344d; cursor: pointer; }
+.kb small { font-weight: 700; opacity: .75; }
+.kb.on { border-color: #ffcb05; background: #3b4b68; }
+select { font: 700 12px system-ui; border-radius: 8px; padding: 5px; background: #26344d; color: #fff; border: 0; }
+.grp { display: grid; grid-template-columns: 92px repeat(8, 1fr); gap: 5px; margin: 3px 0; }
+.grp .lab { font: 800 12px system-ui; display: flex; align-items: center; line-height: 1.15; }
+.m { border: 2px solid transparent; border-radius: 9px; padding: 6px 3px; font: 800 12px system-ui; color: #fff; cursor: pointer; line-height: 1.12; }
+.m small { display: block; font-size: 10px; opacity: .7; font-weight: 700; }
+.g-atk .m { background: linear-gradient(#b8380e, #6a1404); } .g-atk .lab { color: #ffb070; }
+.g-cast .m { background: linear-gradient(#2a64b8, #12305e); } .g-cast .lab { color: #8cc4ff; }
+.g-def .m { background: linear-gradient(#2a8a4a, #12482a); } .g-def .lab { color: #8fe0a6; }
+.g-hit .m { background: linear-gradient(#7a3ab0, #3c1660); } .g-hit .lab { color: #d6a8ff; }
+.m.cur { border-color: #ffd04a; }
+@media (max-width: 760px) { .grp { grid-template-columns: repeat(4, 1fr); } .grp .lab { grid-column: 1 / -1; } }
+#err { position: fixed; left: 8px; right: 8px; top: 70px; z-index: 99; background: #a3141b; color: #fff; padding: 10px; border-radius: 10px; font: 600 12px monospace; display: none; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx-layer"></div>
+<div id="lightning-flash"></div>
+<div id="err"></div>
+<div id="top">
+  <h1><span id="ttl">Bảng 28 động tác Pokémon</span><small id="desc">Chọn dáng cơ thể, rồi bấm 1 động tác bên dưới để xem.</small></h1>
+  <button class="tbtn" id="b-cam">Góc: ngang</button>
+  <button class="tbtn" id="b-auto">Tự chạy lần lượt</button>
+</div>
+<div id="panel">
+  <div id="row1"><span class="lab">Dáng:</span><span id="kinds"></span>
+    <span class="lab" style="margin-left:8px">Màu hệ:</span><select id="ty"></select></div>
+  <div id="groups"></div>
+</div>
+<script>
+window.addEventListener('error', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (e.message || e) + '\n'; });
+window.addEventListener('unhandledrejection', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += String(e.reason && (e.reason.stack || e.reason)) + '\n'; });
+</script>
+<script type="module">
+import { THREE, Core, initCore, worldToScreen, setFocusRect } from './3d-core.js';
+import { PkmSprite, updateSprites } from './3d-sprites.js';
+import { initFX, popText } from './3d-skill.js';
+import { MOVES, GROUPS, moveKind, KIND_VN, orb, impactAt, flinch, resetUnit } from './3d-tree-moves.js';
+import { Sfx } from './3d-sound.js';
+
+const $ = id => document.getElementById(id);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+// Pokémon mẫu cho từng dáng cơ thể (con LÀM động tác) + bao cát Snorlax
+const KINDS = [['biped', 4, 'Charmander'], ['quad', 133, 'Eevee'], ['serpent', 23, 'Ekans'], ['wing', 18, 'Pidgeot'], ['round', 100, 'Voltorb'], ['fish', 129, 'Magikarp']];
+const PARTNER = 1;   // bao cát: Bulbasaur (nhỏ, không che động tác)
+const TYPES = [['normal', 'Thường'], ['fire', 'Lửa'], ['water', 'Nước'], ['electric', 'Điện'], ['grass', 'Cỏ'], ['ice', 'Băng'], ['fighting', 'Giác Đấu'], ['poison', 'Độc'], ['ground', 'Đất'],
+  ['flying', 'Bay'], ['psychic', 'Siêu Linh'], ['bug', 'Bọ'], ['rock', 'Đá'], ['ghost', 'Ma'], ['dragon', 'Rồng'], ['dark', 'Bóng Tối'], ['steel', 'Thép'], ['fairy', 'Tiên']];
+
+initCore($('c'));
+initFX(Core.scene, $('fx-layer'));
+const scene = Core.scene;
+scene.background = new THREE.Color('#9fd3ff');
+scene.fog = new THREE.Fog('#9fd3ff', 30, 70);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#7cbf5a' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const arena = new THREE.Mesh(new THREE.RingGeometry(6.2, 6.8, 48), new THREE.MeshLambertMaterial({ color: '#e8dcc0' }));
+arena.rotation.x = -Math.PI / 2; arena.position.y = 0.01; scene.add(arena);
+const pad = new THREE.Mesh(new THREE.CircleGeometry(6.2, 48), new THREE.MeshLambertMaterial({ color: '#c9b48a' }));
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.005; scene.add(pad);
+for (let i = 0; i < 14; i++) {
+  const a = i / 14 * Math.PI * 2, r = 12 + Math.random() * 6;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3 + Math.random() * 1.5, 7), new THREE.MeshLambertMaterial({ color: '#3f8f3a', flatShading: true }));
+  t.position.set(Math.cos(a) * r, 1.6, Math.sin(a) * r); scene.add(t);
+}
+
+const HOME_N = V(0, 0, 2.6), HOME_F = V(0, 0, -2.6);     // GÓC TRẬN: gần camera (thấy lưng) · xa camera (thấy mặt) — như trong trận
+const HOME_L = V(-2.2, 0, 0.25), HOME_R = V(2.2, 0, -0.25); // GÓC NGANG: 2 con đứng 2 bên, cùng cỡ → dễ nhìn động tác
+const cache = new Map();
+function makeSprite(id) {
+  if (!cache.has(id)) cache.set(id, (async () => { const s = new PkmSprite(id); await s.load(0); await Promise.race([s.ensureBack(0), new Promise(r => setTimeout(r, 4000))]);
+    // trang thử: quy các con về cỡ gần bằng nhau (cao ~1,1 m) cho dễ so động tác — trong trận vẫn theo cỡ thật
+    if (s.height > 0) { s.baseScale = THREE.MathUtils.clamp(1.1 / s.height, 0.45, 2.2); s.applyAtlas(); }
+    return s; })());
+  return cache.get(id);
+}
+let P = null, S = null, kindI = 0, type = 'normal', busy = false, cam = 'side', auto = false, curI = -1;
+S = await makeSprite(PARTNER); S.group.position.copy(HOME_R); scene.add(S.group);
+async function setKind(i) {
+  kindI = i; const s = await makeSprite(KINDS[i][1]);
+  if (P && P !== s) scene.remove(P.group);
+  P = s; resetUnit(P); P.group.position.copy(cam === 'side' ? HOME_L : HOME_N); S.group.position.copy(cam === 'side' ? HOME_R : HOME_F); scene.add(P.group);
+  document.querySelectorAll('.kb').forEach((b, j) => b.classList.toggle('on', j === i));
+}
+
+function layout() {
+  const C = Core.CAM, portrait = Core.H >= Core.W, pr = $('panel').getBoundingClientRect(), top = 56;
+  const rect = { x: 0, y: top, w: Core.W, h: Math.max(140, pr.top - top) };
+  setFocusRect(rect);
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(Core.camera.fov / 2));
+  if (cam === 'side') {
+    C.yawGoal = 0; C.pitchGoal = THREE.MathUtils.degToRad(12); C.lookYGoal = 0.75; C.focus.set(0, 0, 0);
+    const needH = portrait ? 3.4 : 3.3, needW = 8.2;
+    C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 5.5, 28);
+  } else if (cam === 'low') {
+    C.yawGoal = -0.42; C.pitchGoal = THREE.MathUtils.degToRad(17); C.lookYGoal = 0.9; C.focus.set(0, 0, 0.9);
+    const needH = portrait ? 3.4 : 3.3, needW = 5.6;
+    C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 5.5, 28);
+  } else {
+    C.yawGoal = 0; C.pitchGoal = THREE.MathUtils.degToRad(44); C.lookYGoal = 0; C.focus.set(0, 0, 0);
+    const needH = portrait ? 8 : 7.4, needW = 7;
+    C.distGoal = THREE.MathUtils.clamp(Math.max(needH / t * (Core.H / rect.h), needW / t * (Core.H / rect.w)), 12, 48);
+  }
+  C.followK = 6;
+}
+Core.CAM.target.set(0, 0, 0); Core.CAM.focus.set(0, 0, 0);
+layout();
+window.addEventListener('t3d-resize', () => setTimeout(layout, 50));
+
+// 2 con luôn nhìn nhau (con đang quay / dịch chuyển thì bỏ qua — u._moveLock)
+Core.onTick(dt => {
+  updateSprites(dt, Core.CAM.target, 80);
+  if (!P || !S) return;
+  const sp = worldToScreen(P.worldCenter(V())), ss = worldToScreen(S.worldCenter(V()));
+  if (Math.abs(ss.x - sp.x) < 14) return;
+  if (cam === 'side') {          // 2 con nhìn mặt nhau (ảnh mặt trước, lật theo phía)
+    if (!P._moveLock) P.setView('front', ss.x > sp.x);
+    if (!S._moveLock) S.setView('front', sp.x > ss.x);
+    return;
+  }
+  const n = P.group.position.z > S.group.position.z ? P : S, f = n === P ? S : P;
+  const sn = n === P ? sp : ss, sf = n === P ? ss : sp, dx = sf.x - sn.x;
+  if (!n._moveLock) n.setView('back', dx < 0);
+  if (!f._moveLock) f.setView('front', dx < 0);
+});
+
+// giao diện
+$('kinds').innerHTML = KINDS.map(([k, id, nm], i) => `<button class="kb" data-i="${i}">${KIND_VN[k]} <small>${nm}</small></button>`).join(' ');
+document.querySelectorAll('.kb').forEach(b => b.onclick = () => { if (!busy) setKind(+b.dataset.i); });
+$('ty').innerHTML = TYPES.map(([k, vn]) => `<option value="${k}">${vn}</option>`).join('');
+$('ty').onchange = () => { type = $('ty').value; };
+$('groups').innerHTML = GROUPS.map(([g, lab]) => `<div class="grp g-${g}"><div class="lab">${lab}</div>` +
+  MOVES.map((m, i) => m.g === g ? `<button class="m" data-i="${i}">${m.n}<small>${i + 1}</small></button>` : '').join('') + '</div>').join('');
+document.querySelectorAll('.m').forEach(b => b.onclick = () => { Sfx.unlock && Sfx.unlock(); play(+b.dataset.i); });
+$('b-cam').onclick = () => { if (busy) return; cam = cam === 'side' ? 'low' : 'side'; $('b-cam').textContent = cam === 'side' ? 'Góc: ngang' : 'Góc: trong trận'; P.group.position.copy(cam === 'side' ? HOME_L : HOME_N); S.group.position.copy(cam === 'side' ? HOME_R : HOME_F); layout(); };
+$('b-auto').onclick = () => { auto = !auto; $('b-auto').classList.toggle('on', auto); if (auto && !busy) runAuto(); };
+layout();   // đo lại sau khi đã vẽ bảng nút (bảng cao hơn → khung nhìn dời lên)
+window.addEventListener('resize', () => setTimeout(layout, 80));
+
+const dmg = (T) => popText(T.worldTop(V()), String(20 + Math.round(Math.random() * 30)), 'hurt');
+function toss(T) {   // bị hất từ dưới lên (độn thổ chui lên)
+  return new Promise(res => { let t = 0; const off = Core.onTick(dt => { t += dt; const k = Math.min(1, t / 0.6); T.body.position.y = Math.sin(k * Math.PI) * 1.4; if (k >= 1) { off(); T.body.position.y = 0; T.squash.set(1.3, 0.75); res(); } }); });
+}
+
+async function play(i) {
+  if (busy || !P) return;
+  busy = true; curI = i;
+  const m = MOVES[i];
+  document.querySelectorAll('.m').forEach(b => b.classList.toggle('cur', +b.dataset.i === i));
+  $('ttl').textContent = `${i + 1}. ${m.n}`;
+  $('desc').textContent = m.d + `  · Dáng: ${KIND_VN[moveKind(P)]}`;
+  // con làm động tác: vào đòn / ra chiêu đứng BÊN TRÁI (góc trận: gần camera); né / trúng đòn đứng BÊN PHẢI (góc trận: xa camera, thấy mặt)
+  const far = m.g === 'def' || m.g === 'hit', H1 = cam === 'side' ? HOME_L : HOME_N, H2 = cam === 'side' ? HOME_R : HOME_F;
+  P.group.position.copy(far ? H2 : H1); S.group.position.copy(far ? H1 : H2);
+  resetUnit(P); resetUnit(S);
+  const A = far ? S : P, T = far ? P : S;
+  const dir = V().subVectors(T.group.position, A.group.position).setY(0).normalize();
+  const hit = async (strong, how) => { impactAt(T, type, strong); dmg(T); if (how === 'up') await toss(T); else flinch(T, dir, strong); };
+  try {
+    if (m.g === 'atk') await m.run({ A, T, type, onContact: hit });
+    else if (m.g === 'cast') await m.run({ A, T, type, onContact: hit, onRelease: () => orb(A, T, type).then(() => hit(true)) });
+    else if (m.g === 'def') {
+      const guard = m.key === 'guard';
+      await Promise.all([m.run({ A, T, type, t: 0.45 }), orb(A, T, type, { pass: !guard }).then(() => popText(T.worldTop(V()), guard ? 'CHẶN' : 'MISS', 'miss'))]);
+    } else { await orb(A, T, type); impactAt(T, type, true); dmg(T); await m.run({ A, T, type }); }
+  } catch (e) { console.error(e); }
+  await new Promise(r => setTimeout(r, 250));
+  resetUnit(P); resetUnit(S);
+  busy = false;
+}
+async function runAuto() {
+  let i = curI;
+  while (auto) { i = (i + 1) % MOVES.length; await play(i); await new Promise(r => setTimeout(r, 600)); }
+}
+const q = new URLSearchParams(location.search);
+await setKind(Math.max(0, KINDS.findIndex(k => k[0] === q.get('k'))));
+if (q.get('cam') === 'battle') $('b-cam').onclick();
+if (q.get('ty')) { type = q.get('ty'); $('ty').value = type; }
+window.__mv = { play, setKind, MOVES, get busy() { return busy; }, get P() { return P; }, get S() { return S; } };
+(async () => { for (const k of KINDS) await makeSprite(k[1]).catch(() => {}); })();
+if (q.get('m') && !window.__noAuto) play(Math.min(MOVES.length, Math.max(1, +q.get('m') || 1)) - 1);   // m = số thứ tự 1–28 như trên nút
+</script>
+</body>
+</html>

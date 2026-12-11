@@ -21,6 +21,7 @@ import { Battle, calcStats, viSub, once, SKILL_MULT } from './3d-battle.js';
 import { playSkill, popText, SKILL_NAMES, SKILL_LIST, typeColors, tween, wait, glow, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
 import { PkmSprite } from './3d-sprites.js';
 import { TIER_DMG } from './3d-data-skills.js';
+import { ensureType, prepareTypes } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 import { Sfx } from './3d-sound.js';
 import { markOf } from './3d-mark.js';
 
@@ -253,9 +254,11 @@ export class CoopBattle extends Battle {
     super.battleTick(dt);
     if (this.ended || !this.pl || !this.pw) return;
     // cặp của bạn kia quay mặt giống cặp mình
-    this.pl.setView('back', this.lead.flip);
-    this.pw.setView('front', this.wild.p.flip);
+    if (!this.pl._moveLock) this.pl.setView('back', this.lead.flip);   // 11/12: đang nghịch tự quay mặt → để yên
+    if (!this.pw._moveLock) this.pw.setView('front', this.wild.p.flip);
   }
+  /** 11/12: cặp của bạn kia cũng có hoạt động lúc chờ (3d-battle-life.js) */
+  lifePairs() { return this.pl && this.pw && this.types ? [[this.pl, this.pw, this.types[this.pr], this.enemyType]] : []; }
 
   // ── giao diện: thêm 2 thanh máu nhỏ (bạn + quái của bạn) ──
   async setupUI() {
@@ -273,6 +276,7 @@ export class CoopBattle extends Battle {
     this.H = { [this.me]: myP, [this.pr]: prP, [this.myE]: myEn, [this.prE]: prEn };
     this.ms = myP;                                   // thanh máu "của mình" của Battle dùng chung đối tượng
     this.types = { [this.me]: this.meType, [this.pr]: P.type || 'normal', e0: this.enemyType, e1: this.enemyType };
+    await ensureType(this.types[this.pr]).catch(() => {}); prepareTypes([this.types[this.pr]]).catch(() => {});   // 10/12: tên + hiệu ứng chiêu cây của bạn cùng nhóm
     this.powers = { [this.me]: this.mePower, [this.pr]: cpPower(P.cp || 1000), e0: this.enPower, e1: this.enPower };
     this.names = { [this.me]: this.meName, [this.pr]: P.pname || 'Pokémon', e0: this.enemyName, e1: this.enemyName };
     let bars = $('coop-bars');
@@ -376,7 +380,7 @@ export class CoopBattle extends Battle {
         if (ok) skill = await this.pickSkill();
         else skill = this.weakest();
         this.useSkill(skill); this.endRoundCooldown();
-        res({ ok: !!ok, skill });
+        res({ ok: !!ok, skill, tree: this.leadData?.tree || null });   // 10/12: + chiêu cây đã chọn (vẽ chuỗi kế thừa)
       });
     });
   }
@@ -403,7 +407,7 @@ export class CoopBattle extends Battle {
       script = this.compute(mine, theirs);
       Coop.send({ k: 'round', r, steps: script.steps, end: script.end });
     } else {
-      if (mine) Coop.send({ k: 'ans', r, ok: mine.ok, skill: mine.skill });
+      if (mine) Coop.send({ k: 'ans', r, ok: mine.ok, skill: mine.skill, tree: mine.tree });
       this.setNext(`⏳ Đang chờ ${esc(this.co.name)}…`);
       const m = await Coop.wait(x => x.k === 'round' && x.r === r, ANS_WAIT + 15);
       if (this.ended) return;
@@ -434,7 +438,7 @@ export class CoopBattle extends Battle {
       const tb = sup(this.types[who], this.types[tgt]);
       const d = ans.ok ? Math.max(1, Math.ceil(this.H[tgt].maxHp / this.hits * (SKILL_MULT[skill] || 1) * (TIER_DMG[skillTier(skill)] || 1) * tb * rnd(0.98, 1.04))) : 0;
       sim[tgt] = Math.max(0, sim[tgt] - d);
-      steps.push({ a: who, t: tgt, s: skill, hit: !!ans.ok, d, after: sim[tgt], sup: tb > 1 });
+      steps.push({ a: who, t: tgt, s: skill, hit: !!ans.ok, d, after: sim[tgt], sup: tb > 1, tree: ans.tree || null, seed: (Math.random() * 2147483647) >>> 0 });
     }
     const enIds = [...SKILL_LIST, ...(this.enTypeSkills || [])].map(k => k.id);
     for (const e of ['e0', 'e1']) {
@@ -447,7 +451,7 @@ export class CoopBattle extends Battle {
       const tb = sup(this.enemyType, this.types[t]);
       const d = Math.max(1, Math.ceil(this.H[t].maxHp / this.turnsToKO * (SKILL_MULT[s] || 1) * (TIER_DMG[skillTier(s)] || 1) * tb * rnd(0.95, 1.05)));
       sim[t] = Math.max(0, sim[t] - d);
-      steps.push({ a: e, t, s, hit: true, d, after: sim[t], sup: tb > 1 });
+      steps.push({ a: e, t, s, hit: true, d, after: sim[t], sup: tb > 1, seed: (Math.random() * 2147483647) >>> 0 });
     }
     let end = null;
     const eLeft = ['e0', 'e1'].filter(e => this.alive(e, sim)), pLeft = ['h', 'g'].filter(p => this.alive(p, sim));
@@ -476,7 +480,8 @@ export class CoopBattle extends Battle {
         this.updateHP();
         if (st.after <= 0) this.knockOut(st.t);
       });
-      await playSkill(st.s, { attacker: A, target: T, type: this.types[st.a], missed: !st.hit, power: this.powers[st.a], onImpact: apply, mark: st.a === this.me ? markOf(window.__t3d?.leadData) : null });
+      await playSkill(st.s, { attacker: A, target: T, type: this.types[st.a], missed: !st.hit, power: this.powers[st.a], onImpact: apply, mark: st.a === this.me ? markOf(window.__t3d?.leadData) : null,
+        tree: st.tree, seed: st.seed, who: 'co' + (this.co?.id || '') + st.a });   // 10/12: 2 máy cùng hạt giống → cùng biến thể
       if (st.hit) apply();
       await wait(0.25);
     }

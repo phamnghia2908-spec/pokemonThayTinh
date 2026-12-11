@@ -11,6 +11,8 @@
 import { THREE, Core, setFocusRect } from './3d-core.js';
 import { PkmSprite } from './3d-sprites.js';
 import { playSkill, loadTypeSkills, glow, sparkBurst, popText, tween, wait } from './3d-skill.js';
+import { battleLife } from './3d-battle-life.js';   // 11/12: hoạt động lúc chờ
+import { playerSkills, typeSkills, prepareTypes } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 import { Sfx } from './3d-sound.js';
 import { ensureVocabRows } from './3d-data.js';
 import { STAGE_SIZE, BADGES, BADGE_BY_ID, LEADERS, RARE_FALLBACK_DV } from './3d-data-gym.js';
@@ -214,15 +216,20 @@ export const Gym = {
     const land = Core.W > Core.H;
     setFocusRect(land ? { x: 0, y: 0, w: Core.W - Math.min(420, Core.W * 0.5), h: Core.H } : { x: 0, y: 0, w: Core.W, h: Core.H * 0.42 });
     this.meType = S.leadData.type || 'normal';
-    try { this.meSkills = (await loadTypeSkills(this.meType)).filter(k => !k.tier || k.tier === 'light'); this.enSkills = (await loadTypeSkills(n.L.type)).filter(k => !k.tier || k.tier === 'light'); } catch (e) { this.meSkills = []; this.enSkills = []; }
+    // 10/12: mình = chiêu Nhẹ cây đã chọn; thủ lĩnh = chiêu Nhẹ ngẫu nhiên trong cây hệ họ (chưa có → đòn thường)
+    try { this.meSkills = (await playerSkills(S.leadData)).filter(k => k.tier === 'light'); this.enSkills = (await typeSkills(n.L.type)).filter(k => k.tier === 'light'); prepareTypes([this.meType, n.L.type]).catch(() => {}); } catch (e) { this.meSkills = []; this.enSkills = []; }
     const pr = getProg()[this.cls];
     this.stageEnd = Math.min(pr.words.length, (Math.floor(pr.pos / STAGE_SIZE) + 1) * STAGE_SIZE);
     this.stageStart = Math.floor(pr.pos / STAGE_SIZE) * STAGE_SIZE;
     this.stageRight = 0;
+    // 11/12: HOẠT ĐỘNG LÚC CHỜ — 2 con nghịch / khiêu khích trong lúc chờ trả lời (Gym bận = đang ra đòn)
+    if (this.life) this.life.stop();
+    try { this.life = battleLife({ busy: () => !!this.busy || !this.active }); this.life.add(S.lead, n.pkm, this.meType, n.L.type || 'normal'); } catch (e) { console.warn('[battle-life]', e); this.life = null; }
     this.ask();
   },
   endScene() {
     const { S } = this.ctx;
+    if (this.life) { this.life.stop(); this.life = null; }   // 11/12: trả 2 con về nguyên dáng
     const C = Core.CAM;
     if (this.camSave) { C.distGoal = this.camSave.d; C.pitchGoal = this.camSave.p; C.lookYGoal = this.camSave.l; this.camSave = null; }
     setFocusRect(null);
@@ -265,6 +272,7 @@ export const Gym = {
     if (ok) Sfx.select(); else Sfx.miss();
     if (!ok) speakEn(item.word);
     await this.hit(ok);
+    if (!ok && this.life && this.ctx.S.lead) this.life.event(this.ctx.S.lead, 'wrong');   // 11/12: trả lời sai → con mình ngã dập mặt
     await wait(ok ? 0.15 : 0.9);
     this.busy = false;
     if (this.active) this.ask();
@@ -276,7 +284,7 @@ export const Gym = {
     const atk = mine ? S.lead : n.pkm, tgt = mine ? n.pkm : S.lead;
     await Promise.race([
       playSkill(sk, { attacker: atk, target: tgt, type: mine ? this.meType : n.L.type, missed: false, power: 0.6, onImpact: () => { tgt.flash('hurt', 0.18); popText(tgt.worldTop(V()), mine ? 'Đúng!' : 'Sai rồi', mine ? 'tag' : 'dmg'); } }),
-      wait(2.2),
+      wait(sk.startsWith('tr_') ? 4.2 : 2.2),   // 10/12: chiêu cây Nhẹ có đủ 4 thời kỳ (gồng → bay → khựng → hậu chấn) ~2,5–3,5 giây
     ]).catch(() => {});
     // về chỗ (chiêu có thể đẩy Pokémon đi)
     S.lead.group.position.copy(this.meHome); n.pkm.group.position.copy(this.enemyHome);

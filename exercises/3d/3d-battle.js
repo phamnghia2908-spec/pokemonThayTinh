@@ -8,7 +8,8 @@
  *    tối thiểu 10 câu, checkpoint mỗi 5 câu, đúng ≥80% thì mở khoá.
  */
 import { CamPad } from './3d-campad.js';
-import { idleShow, clash, circleAround } from './3d-battle-idle.js';
+import { idleShow, clash, circleAround } from './3d-battle-idle.js';   // (hệ chờ cũ — 11/12 chỉ dùng khi hệ chờ mới không chạy được)
+import { battleLife } from './3d-battle-life.js';   // 11/12: hoạt động lúc chờ mới (3d-tree-idle.js)
 import { dayKey } from './3d-daily.js';
 import { THREE, Core, setFocusRect, isPortrait, worldToScreen } from './3d-core.js';
 import { playSkill, marker, popText, SKILL_NAMES, SKILL_VI, SKILL_LIST, typeColors, tween, wait, sparkBurst, glow, dust, cpPower, calcCP, loadTypeSkills, skillTier } from './3d-skill.js';
@@ -46,6 +47,7 @@ import { TIER_ORDER, TIER_DMG, skillCooldown } from './3d-data-skills.js';
 import { skillDmg, skillVis } from './3d-skill-up.js';
 import { NAT, natureTag } from './3d-nature.js';
 import { markOf } from './3d-mark.js';
+import { playerSkills, typeSkills, prepareTypes, gateBeforeBattle, TIERS } from './3d-tree-battle.js';   // 10/12: cây chiêu mới
 // Luật chiêu: chỉ còn HỒI CHIÊU theo hạng (nhẹ 1 · vừa 2 · nặng 3 · mega 4 · tự do 1 lượt)
 /** độ mạnh để xếp/tự chọn: mega > nặng > vừa > nhẹ > tự do */
 export const rankOf = k => (k.tier ? (TIER_ORDER[k.tier] ?? 0) + 1 : 0) * 10 + (SKILL_MULT[k.id] || 1);
@@ -93,6 +95,13 @@ export class Battle {
     this.markers = [];
     this.ended = false;
   }
+
+  /** 10/12: chiêu của quái — mỗi lần đọc bốc ngẫu nhiên 1 chiêu mỗi hạng trong cây hệ nó (đa dạng) */
+  get enTypeSkills() {
+    const t = this.enTree || [];
+    return TIERS.map(r => { const l = t.filter(k => k.tier === r); return l[Math.floor(Math.random() * l.length)]; }).filter(Boolean);
+  }
+  set enTypeSkills(v) { this.enTree = v; }
 
   // ───────── bố trí sân + camera ─────────
   stage() {
@@ -219,8 +228,10 @@ export class Battle {
     const st = info.stats || {};
     this.enCP = calcCP({ hp: st.hp || 50, atk: st.attack || 50, def: st.defense || 50, sAtk: st['special-attack'] || 50 }, Math.max(1, Math.round(this.level / 2)));
     this.enPower = Math.min(2.2, cpPower(this.enCP) * (this.isBoss ? 1.15 : this.isMini ? 0.85 : 1));
-    this.typeSkills = await loadTypeSkills(this.meType);
-    this.enTypeSkills = await loadTypeSkills(this.enemyType);
+    // 10/12: chiêu của mình = chiêu CÂY đã chọn (chưa chọn → chỉ chiêu tự do); quái = cây của hệ nó, mỗi lượt bốc ngẫu nhiên
+    this.typeSkills = await playerSkills(this.leadData).catch(() => []);
+    this.enTree = await typeSkills(this.enemyType).catch(() => []);
+    await prepareTypes([this.meType, this.enemyType]).catch(() => {});
     this.streak = 0; this.cd = {}; this.roundShared = null; this._lastShared = null;
     $('bt-en-name').textContent = `${this.enemyName} · Lv ${this.level}`;
     const rm = rewardMult();
@@ -242,6 +253,8 @@ export class Battle {
     this.updateCamBtn();
   }
 
+  /** 11/12: báo máu cho hoạt động lúc chờ (dưới 30% → thở dốc, đối thủ khinh khỉnh) */
+  lifeHP() { if (!this.life || !this.ms || !this.es) return; this.life.hp(this.lead, this.ms.hp / this.ms.maxHp); this.life.hp(this.wild.p, this.es.hp / this.es.maxHp); }
   updateHP(instant) {
     const set = (fill, text, cur, max) => {
       const pct = Math.max(0, cur / max * 100);
@@ -250,6 +263,7 @@ export class Battle {
       $(text).textContent = `${Math.max(0, Math.ceil(cur)).toLocaleString('vi-VN')} / ${max.toLocaleString('vi-VN')}`;
     };
     set('bt-en-hp-fill', 'bt-en-hp-text', this.es.hp, this.es.maxHp);
+    this.lifeHP();
     set('bt-me-hp-fill', 'bt-me-hp-text', this.ms.hp, this.ms.maxHp);
   }
   updateStats() {
@@ -268,6 +282,7 @@ export class Battle {
     document.body.classList.add('in-battle');
     // chờ ảnh sau lưng của Pokémon mình (tối đa 2 giây) để quay mặt về phía địch ngay từ đầu
     await Promise.race([this.lead.ensureBack(-1), wait(2)]);
+    await gateBeforeBattle(this.leadData).catch(e => console.warn('[tree gate]', e));   // 10/12: có điểm mà chưa chọn chiêu → chọn trước
     this.stage();
     this.layout();
     await this.setupUI();
@@ -370,16 +385,24 @@ export class Battle {
 
   // ───────── mỗi khung hình trong trận: quay mặt đúng + đi qua đi lại ─────────
   battleTick(dt) {
+    if (this.ended && this.life) { this.life.stop(); this.life = false; }   // 11/12: hết trận (bắt Pokémon, bảng kết quả) → thôi nghịch
     if (this.ended || !this.lead || !this.wild) return;
     // Quay mặt vào nhau theo vị trí TRÊN MÀN HÌNH:
     // ảnh sau lưng (mình) mặc định nhìn sang PHẢI, ảnh trước (địch) mặc định nhìn sang TRÁI.
+    if (this.lead._moveLock || this.wild.p._moveLock) return;   // 10/12: đang xoay lốc / dịch chuyển (chiêu cây) → để chiêu tự quay mặt
     const sl = worldToScreen(this.lead.group.position), se = worldToScreen(this.wild.p.group.position);
     const dx = se.x - sl.x;
     if (dx < -14) { this.lead.setView('back', true); this.wild.p.setView('front', true); }
     else if (dx > 14) { this.lead.setView('back', false); this.wild.p.setView('front', false); }
     // vòng báo trước đi theo Pokémon
     this.markers.forEach(m => { if (m.unit) m.mesh.position.set(m.unit.group.position.x, m.unit.group.position.y + 0.05, m.unit.group.position.z); });
-    // thỉnh thoảng di chuyển lòng vòng quanh chỗ đứng (khi đang chờ trả lời)
+    // 11/12: HOẠT ĐỘNG LÚC CHỜ mới (ngáp, gãi, khiêu khích, cặp đôi…) thay hệ chờ cũ — đánh đôi / đánh chung thêm cặp qua lifePairs()
+    if (this.life == null && this.meType && this.enemyType) {
+      try { this.life = battleLife(); this.life.add(this.lead, this.wild.p, this.meType, this.enemyType); this.updateHP && this.lifeHP(); }
+      catch (e) { console.warn('[battle-life]', e); this.life = false; }
+    }
+    if (this.life) { for (const pr of (this.lifePairs ? this.lifePairs() : [])) if (pr && pr[0] && pr[1] && pr[2] && pr[3]) this.life.add(...pr); return; }
+    // (hệ chờ cũ) thỉnh thoảng di chuyển lòng vòng quanh chỗ đứng (khi đang chờ trả lời)
     if (document.body.classList.contains('bt-busy') || this._moving) return;
     this._idleT = (this._idleT ?? 2) - dt;
     if (this._idleT > 0) return;
@@ -444,7 +467,7 @@ export class Battle {
     this.banner(SKILL_NAMES[plan.en], viSub(plan.en, this.enemyName), '#' + typeColors(this.enemyType)[0].getHexString());
     this.fx?.({ k: 'skill', skill: plan.en, by: 'wild', hit: true });
     await playSkill(plan.en, {
-      attacker: this.wild.p, target: this.lead, type: this.enemyType, missed: false, power: this.enPower,
+      attacker: this.wild.p, target: this.lead, type: this.enemyType, missed: false, power: this.enPower, who: 'en',
       onImpact: once(() => { this.hit('me', dmgE, tbE > 1); }),
     });
     if (this.checkEnd()) return;
@@ -463,6 +486,7 @@ export class Battle {
     this.banner(SKILL_NAMES[plan.me], correct ? viSub(plan.me, this.meName) : 'Trả lời sai — đánh hụt!', correct ? '#' + typeColors(this.meType)[0].getHexString() : '#8a96a8');
     await playSkill(plan.me, {
       attacker: this.lead, target: this.wild.p, type: this.meType, missed: !correct, power: this.mePower * skillVis(plan.me, this.leadData?.lv || 1), mark: markOf(this.leadData),
+      tree: this.leadData?.tree, crit: critM > 1, who: 'me',   // 10/12: chiêu cây — chuỗi kế thừa theo chiêu đã chọn
       onImpact: once(() => { this.hit('en', dmgM, tbM > 1); if (critM > 1) popText(this.wild.p.worldTop(V()).add(V().set(0, 1.1, 0)), 'CHÍ MẠNG!', 'tag'); }),
     });
     this.clearMarkers();
@@ -733,6 +757,7 @@ export class Battle {
     setFocusRect(null);
     this.clearMarkers();
     this._offTick && this._offTick();
+    if (this.life) this.life.stop(); this.life = null;   // 11/12: trả các con về nguyên dáng
     $('skill-picker')?.classList.remove('show');
     this.wild.p.setOpacity(1); this.wild.p.body.position.set(0, 0, 0);
     if (this.wildHome) this.wild.p.group.position.copy(this.wildHome);
